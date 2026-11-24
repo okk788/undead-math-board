@@ -65,13 +65,13 @@
  const sizeSlider=document.getElementById('sizeSlider'),colorPicker=document.getElementById('colorPicker');
  const clearBtn=document.getElementById('clearBtn'),saveBtn=document.getElementById('saveBtn');
  const noteTitle=document.getElementById('noteTitle'),canvasWrap=document.getElementById('canvasWrap');
- let mode='pen',lineSize=3,drawing=false,collapsed=false;
+ let mode='pen',penSize=3,eraserSize=9,lineSize=3,drawing=false,collapsed=false;
  let lastX,lastY,offsetX=0,offsetY=0,scale=1;
  let pinchStartDist=0,pinchStartScale=1,pinchStartOX=0,pinchStartOY=0,pinchMidX=0,pinchMidY=0;
  let panStartX=0,panStartY=0,panOX=0,panOY=0;
  const GRID=38;
  let buffer=document.createElement('canvas'),bctx=buffer.getContext('2d');
- function setMode(m){if(m!==mode){cursorX=-100;cursorY=-100;}
+ function setMode(m){if(m!==mode){cursorX=-100;cursorY=-100;lineSize=m==='pen'?penSize:eraserSize;sizeSlider.value=lineSize;}
  mode=m;
  [penBtn,eraserBtn,moveBtn].forEach(b=>b.classList.remove('active'));
  (m==='pen'?penBtn:m==='eraser'?eraserBtn:moveBtn).classList.add('active');
