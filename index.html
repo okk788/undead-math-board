@@ -1,0 +1,254 @@
+ <!DOCTYPE html>
+ <html lang="zh-CN">
+ <head>
+ <meta charset="UTF-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1.0">
+ <title>手写备忘录</title>
+ <style>
+   * { margin: 0; padding: 0; box-sizing: border-box; }
+
+   body {
+     background: #f5e6c8;
+     min-height: 100vh;
+     font-family: "Microsoft YaHei", sans-serif;
+     display: flex;
+     justify-content: center;
+     align-items: center;
+   }
+
+   .container {
+     width: 100%;
+     max-width: 800px;
+     padding: 20px;
+   }
+
+   .toolbar {
+     display: flex;
+     align-items: center;
+     gap: 12px;
+     margin-bottom: 16px;
+     flex-wrap: wrap;
+   }
+
+   .toolbar button {
+     padding: 10px 20px;
+     border: 2px solid #c9a96e;
+     background: #fdf3e0;
+     color: #5c3d1a;
+     border-radius: 8px;
+     cursor: pointer;
+     font-size: 15px;
+     transition: all 0.2s;
+   }
+
+   .toolbar button:hover {
+     background: #f0d9a8;
+   }
+
+   .toolbar button.active {
+     background: #e8c573;
+     border-color: #b8943a;
+   }
+
+   .toolbar input[type="color"] {
+     width: 40px;
+     height: 40px;
+     border: 2px solid #c9a96e;
+     border-radius: 6px;
+     cursor: pointer;
+     padding: 3px;
+     background: #fdf3e0;
+   }
+
+   .toolbar input[type="range"] {
+     width: 100px;
+     accent-color: #c9a96e;
+   }
+
+   .toolbar label {
+     color: #5c3d1a;
+     font-size: 14px;
+   }
+
+   .canvas-wrapper {
+     background: #fffef7;
+     border: 3px solid #d4b87a;
+     border-radius: 12px;
+     box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+     overflow: hidden;
+   }
+
+   canvas {
+     display: block;
+     width: 100%;
+     cursor: crosshair;
+     touch-action: none;
+   }
+
+   .header {
+     display: flex;
+     justify-content: space-between;
+     align-items: center;
+     margin-bottom: 20px;
+   }
+
+   .header h1 {
+     color: #5c3d1a;
+     font-size: 28px;
+     font-weight: bold;
+   }
+
+   .note-title-input {
+     padding: 8px 14px;
+     border: 2px solid #c9a96e;
+     background: #fffef7;
+     border-radius: 8px;
+     font-size: 16px;
+     color: #5c3d1a;
+     width: 250px;
+   }
+
+   .note-title-input::placeholder {
+     color: #c9a96e;
+   }
+ </style>
+ </head>
+ <body>
+ <div class="container">
+   <div class="header">
+     <h1>📝 手写备忘录</h1>
+     <input type="text" class="note-title-input" placeholder="笔记标题…" id="noteTitle">
+   </div>
+
+   <div class="toolbar">
+     <button id="penBtn" class="active">✏️ 画笔</button>
+     <button id="eraserBtn">🧹 橡皮</button>
+     <input type="color" id="colorPicker" value="#3a2a0a">
+     <label for="lineWidth">粗细</label>
+     <input type="range" id="lineWidth" min="1" max="20" value="3">
+     <button id="clearBtn">🗑️ 清空</button>
+     <button id="saveBtn">💾 保存笔记</button>
+   </div>
+
+   <div class="canvas-wrapper">
+     <canvas id="canvas"></canvas>
+   </div>
+ </div>
+
+ <script>
+   const canvas = document.getElementById('canvas');
+   const ctx = canvas.getContext('2d');
+
+   const penBtn = document.getElementById('penBtn');
+   const eraserBtn = document.getElementById('eraserBtn');
+   const colorPicker = document.getElementById('colorPicker');
+   const lineWidth = document.getElementById('lineWidth');
+   const clearBtn = document.getElementById('clearBtn');
+   const saveBtn = document.getElementById('saveBtn');
+   const noteTitle = document.getElementById('noteTitle');
+
+   let drawing = false;
+   let mode = 'pen';
+   let lastX, lastY;
+
+   function resizeCanvas() {
+     const rect = canvas.parentElement.getBoundingClientRect();
+     const dpr = window.devicePixelRatio || 1;
+     canvas.width = rect.width * dpr;
+     canvas.height = 500 * dpr;
+     canvas.style.height = '500px';
+     ctx.setTransform(1, 0, 0, 1, 0, 0);
+     ctx.scale(dpr, dpr);
+     ctx.lineCap = 'round';
+     ctx.lineJoin = 'round';
+   }
+
+   resizeCanvas();
+   window.addEventListener('resize', resizeCanvas);
+
+   function getPos(e) {
+     const rect = canvas.getBoundingClientRect();
+     const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+     const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+     return {
+       x: clientX - rect.left,
+       y: clientY - rect.top
+     };
+   }
+
+   function startDraw(e) {
+     e.preventDefault();
+     drawing = true;
+     const pos = getPos(e);
+     lastX = pos.x;
+     lastY = pos.y;
+
+     ctx.beginPath();
+     ctx.moveTo(lastX, lastY);
+
+     if (mode === 'eraser') {
+       ctx.globalCompositeOperation = 'destination-out';
+       ctx.lineWidth = lineWidth.value * 3;
+     } else {
+       ctx.globalCompositeOperation = 'source-over';
+       ctx.strokeStyle = colorPicker.value;
+       ctx.lineWidth = lineWidth.value;
+     }
+   }
+
+   function draw(e) {
+     if (!drawing) return;
+     e.preventDefault();
+     const pos = getPos(e);
+
+     ctx.lineTo(pos.x, pos.y);
+     ctx.stroke();
+
+     lastX = pos.x;
+     lastY = pos.y;
+   }
+
+   function stopDraw() {
+     drawing = false;
+     ctx.globalCompositeOperation = 'source-over';
+   }
+
+   canvas.addEventListener('mousedown', startDraw);
+   canvas.addEventListener('mousemove', draw);
+   canvas.addEventListener('mouseup', stopDraw);
+   canvas.addEventListener('mouseleave', stopDraw);
+   canvas.addEventListener('touchstart', startDraw);
+   canvas.addEventListener('touchmove', draw);
+   canvas.addEventListener('touchend', stopDraw);
+
+   penBtn.addEventListener('click', () => {
+     mode = 'pen';
+     penBtn.classList.add('active');
+     eraserBtn.classList.remove('active');
+     canvas.style.cursor = 'crosshair';
+   });
+
+   eraserBtn.addEventListener('click', () => {
+     mode = 'eraser';
+     eraserBtn.classList.add('active');
+     penBtn.classList.remove('active');
+     canvas.style.cursor = 'cell';
+   });
+
+   clearBtn.addEventListener('click', () => {
+     ctx.clearRect(0, 0, canvas.width, canvas.height);
+   });
+
+   saveBtn.addEventListener('click', () => {
+     const dataUrl = canvas.toDataURL('image/png');
+     const link = document.createElement('a');
+     const title = noteTitle.value.trim() || '未命名笔记';
+     const now = new Date();
+     const dateStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}-${String(now.getMinutes()).padStart(2,'0')}`;
+     link.download = `${title}_${dateStr}.png`;
+     link.href = dataUrl;
+     link.click();
+   });
+ </script>
+ </body>
+ </html>
