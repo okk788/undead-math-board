@@ -71,7 +71,7 @@
  let panStartX=0,panStartY=0,panOX=0,panOY=0;
  const GRID=38;
  let buffer=document.createElement('canvas'),bctx=buffer.getContext('2d');
- function setMode(m){
+ function setMode(m){if(m!==mode){cursorX=-100;cursorY=-100;}
  mode=m;
  [penBtn,eraserBtn,moveBtn].forEach(b=>b.classList.remove('active'));
  (m==='pen'?penBtn:m==='eraser'?eraserBtn:moveBtn).classList.add('active');
@@ -80,7 +80,7 @@
  eraserBtn.onclick=()=>setMode('eraser');
  moveBtn.onclick=()=>setMode('move');
  toggleBtn.onclick=()=>{collapsed=!collapsed;sidebar.classList.toggle('collapsed',collapsed)};
- sizeSlider.oninput=()=>{lineSize=parseInt(sizeSlider.value)};
+ sizeSlider.oninput=()=>{lineSize=parseInt(sizeSlider.value);if(mode==='eraser')redrawGrid();};
  function initSize(){
  const r=canvasWrap.getBoundingClientRect();
  const d=window.devicePixelRatio||1;
@@ -115,7 +115,24 @@
  for(let y=sy;y<=ey;y+=GRID){gctx.moveTo(sx,y);gctx.lineTo(ex,y)}
  gctx.stroke();gctx.restore();
  }
- function redraw(){
+ let cursorX=-100,cursorY=-100;
+function drawCursor(){
+  if(mode!=='eraser')return;
+  const d=window.devicePixelRatio||1;
+  gctx.save();
+  gctx.setTransform(1,0,0,1,0,0);
+  gctx.scale(d,d);
+  gctx.beginPath();
+  gctx.arc(cursorX,cursorY,lineSize*3/2,0,Math.PI*2);
+  gctx.strokeStyle='rgba(139,100,43,0.5)';
+  gctx.lineWidth=1.5;
+  gctx.stroke();
+  gctx.fillStyle='rgba(200,170,120,0.15)';
+  gctx.fill();
+  gctx.restore();
+}
+function redrawGrid(){drawGrid();drawCursor();}
+function redraw(){
  const r=canvasWrap.getBoundingClientRect();
  const d=window.devicePixelRatio||1;
  ctx.setTransform(1,0,0,1,0,0);
@@ -126,8 +143,8 @@
  ctx.drawImage(buffer,0,0,r.width,r.height);
  ctx.restore();
  }
- function redrawAll(){redraw();drawGrid()}
- drawGrid();
+ function redrawAll(){redraw();drawGrid();drawCursor()}
+ redrawGrid();
  function commitStroke(){
  const d=window.devicePixelRatio||1;
  bctx.setTransform(1,0,0,1,0,0);
@@ -153,6 +170,9 @@
  panOX=offsetX;panOY=offsetY;
  return;
  }
+ cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
+ cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
+ if(mode==='eraser')drawCursor();
  drawing=true;
  const p=canvasPos(e);
  lastX=p.x;lastY=p.y;
@@ -181,6 +201,9 @@
  offsetX=panOX+(cx-panStartX);offsetY=panOY+(cy-panStartY);
  redrawAll();return;
  }
+ cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
+ cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
+ if(mode==='eraser')drawCursor();
  if(!drawing)return;
  const p=canvasPos(e);
  ctx.lineTo(p.x,p.y);ctx.stroke();
@@ -200,7 +223,7 @@
  canvas.addEventListener('mousedown',onDown);
  canvas.addEventListener('mousemove',onMove);
  canvas.addEventListener('mouseup',onUp);
- canvas.addEventListener('mouseleave',onUp);
+ canvas.addEventListener('mouseleave',(e)=>{onUp(e);cursorX=-100;cursorY=-100;redrawGrid();});
  canvas.addEventListener('wheel',e=>{
  e.preventDefault();
  scale=Math.max(0.3,Math.min(5,scale*(e.deltaY>0?0.9:1.1)));
