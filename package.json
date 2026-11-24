@@ -1,0 +1,20 @@
+{
+  "name": "handwritten-memo",
+  "version": "1.0.0",
+  "description": "手写备忘录",
+  "main": "index.html",
+  "scripts": {
+    "dev": "npx cap sync",
+    "build": "npx cap sync"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  },
+  "devDependencies": {
+    "typescript": "^7.0.2"
+  },
+  "type": "module"
+}

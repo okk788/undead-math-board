@@ -1,0 +1,6 @@
+ {
+   "appId": "com.memo.handwritten",
+   "appName": "手写备忘录",
+   "webDir": "www",
+   "bundledWebRuntime": false
+ }
