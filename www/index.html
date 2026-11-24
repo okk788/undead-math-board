@@ -172,7 +172,7 @@ function redraw(){
  }
  cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
  cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
- if(mode==='eraser')drawCursor();
+ if(mode==='eraser')redrawGrid();
  drawing=true;
  const p=canvasPos(e);
  lastX=p.x;lastY=p.y;
@@ -203,7 +203,7 @@ function redraw(){
  }
  cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
  cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
- if(mode==='eraser')drawCursor();
+ if(mode==='eraser')redrawGrid();
  if(!drawing)return;
  const p=canvasPos(e);
  ctx.lineTo(p.x,p.y);ctx.stroke();
