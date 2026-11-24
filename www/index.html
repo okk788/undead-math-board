@@ -5,295 +5,253 @@
  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
  <title>手写备忘录</title>
  <style>
-   * { margin: 0; padding: 0; box-sizing: border-box; }
-
-   html, body {
-     height: 100%;
-     overflow: hidden;
-     background: #f5e6c8;
-     font-family: "Microsoft YaHei", "PingFang SC", sans-serif;
-     -webkit-tap-highlight-color: transparent;
-     user-select: none;
-     -webkit-user-select: none;
-   }
-
-   .app {
-     height: 100%;
-     display: flex;
-     flex-direction: column;
-     background: #f5e6c8;
-   }
-
-   /* 顶部栏 */
-   .top-bar {
-     display: flex;
-     align-items: center;
-     gap: 12px;
-     padding: 12px 16px;
-     padding-top: max(12px, env(safe-area-inset-top));
-     background: #f5e6c8;
-   }
-
-   .top-bar h1 {
-     font-size: 22px;
-     color: #5c3d1a;
-     white-space: nowrap;
-   }
-
-   .top-bar input {
-     flex: 1;
-     padding: 10px 14px;
-     border: 2px solid #c9a96e;
-     background: #fffef7;
-     border-radius: 10px;
-     font-size: 16px;
-     color: #5c3d1a;
-     outline: none;
-     min-width: 0;
-   }
-
-   .top-bar input::placeholder {
-     color: #c9a96e;
-   }
-
-   /* 画布区 */
-   .canvas-area {
-     flex: 1;
-     margin: 0 12px;
-     background: #fffef7;
-     border: 3px solid #d4b87a;
-     border-radius: 14px;
-     overflow: hidden;
-     box-shadow: 0 2px 16px rgba(139, 100, 43, 0.12);
-   }
-
-   canvas {
-     display: block;
-     width: 100%;
-     height: 100%;
-     touch-action: none;
-   }
-
-   /* 底部工具栏 */
-   .bottom-bar {
-     display: flex;
-     align-items: center;
-     justify-content: space-around;
-     padding: 12px 8px;
-     padding-bottom: max(12px, env(safe-area-inset-bottom));
-     background: #f5e6c8;
-     gap: 6px;
-   }
-
-   .bottom-bar button {
-     display: flex;
-     flex-direction: column;
-     align-items: center;
-     gap: 4px;
-     padding: 10px 14px;
-     border: 2px solid #c9a96e;
-     background: #fdf3e0;
-     color: #5c3d1a;
-     border-radius: 12px;
-     cursor: pointer;
-     font-size: 13px;
-     transition: all 0.15s;
-     white-space: nowrap;
-   }
-
-   .bottom-bar button:active {
-     background: #e8c573;
-     transform: scale(0.95);
-   }
-
-   .bottom-bar button.active {
-     background: #e8c573;
-     border-color: #b8943a;
-   }
-
-   .bottom-bar .icon {
-     font-size: 22px;
-   }
-
-   .tool-group {
-     display: flex;
-     align-items: center;
-     gap: 6px;
-   }
-
-   .tool-group input[type="color"] {
-     width: 36px;
-     height: 36px;
-     border: 2px solid #c9a96e;
-     border-radius: 50%;
-     cursor: pointer;
-     padding: 2px;
-     background: transparent;
-   }
-
-   .size-dot {
-     display: inline-block;
-     border-radius: 50%;
-     background: #5c3d1a;
-     vertical-align: middle;
-   }
+ * { margin:0; padding:0; box-sizing:border-box; }
+ html,body { height:100%; overflow:hidden; background:#f5e6c8; font-family:"Microsoft YaHei","PingFang SC",sans-serif; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+ .app { height:100%; display:flex; background:#f5e6c8; }
+ .sidebar { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 6px; padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); background:#f0dcb0; border-right:2px solid #d4b87a; z-index:10; transition:width 0.25s; width:62px; overflow:hidden; }
+ .sidebar.collapsed { width:38px; }
+ .sidebar .toggle { width:32px; height:32px; border-radius:50%; border:2px solid #c9a96e; background:#fdf3e0; color:#5c3d1a; font-size:14px; cursor:pointer; display:flex; align-items:center; justify-content:center; flex-shrink:0; }
+ .sidebar .toggle:active { background:#e8c573; }
+ .sidebar .tool-btn { width:42px; height:42px; border-radius:10px; border:2px solid #c9a96e; background:#fdf3e0; color:#5c3d1a; font-size:10px; cursor:pointer; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; flex-shrink:0; transition:all 0.12s; }
+ .sidebar .tool-btn:active { background:#e8c573; transform:scale(0.92); }
+ .sidebar .tool-btn.active { background:#e8c573; border-color:#b8943a; }
+ .sidebar .tool-btn .ico { font-size:17px; line-height:1; }
+ .sidebar .sep { width:28px; height:1px; background:#d4b87a; flex-shrink:0; }
+ .sidebar .size-label { font-size:9px; color:#8b6b3d; flex-shrink:0; }
+ .sidebar input[type=range] { writing-mode:vertical-lr; direction:rtl; width:30px; height:80px; accent-color:#c9a96e; flex-shrink:0; }
+ .sidebar input[type=color] { width:28px; height:28px; border:2px solid #c9a96e; border-radius:50%; cursor:pointer; padding:0; background:transparent; flex-shrink:0; }
+ .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+ .top-bar { display:flex; align-items:center; gap:10px; padding:10px 14px; padding-top:max(10px,env(safe-area-inset-top)); background:#f5e6c8; }
+ .top-bar h1 { font-size:18px; color:#5c3d1a; white-space:nowrap; }
+ .top-bar input { flex:1; padding:9px 12px; border:2px solid #c9a96e; background:#fffef7; border-radius:10px; font-size:15px; color:#5c3d1a; outline:none; min-width:0; }
+ .top-bar input::placeholder { color:#c9a96e; }
+ .canvas-wrap { flex:1; margin:0 12px 12px; background:#fffef7; border:3px solid #d4b87a; border-radius:14px; overflow:hidden; box-shadow:0 2px 14px rgba(139,100,43,0.1); }
+ canvas { display:block; width:100%; height:100%; touch-action:none; }
  </style>
  </head>
  <body>
  <div class="app">
-   <div class="top-bar">
-     <h1>📝</h1>
-     <input type="text" placeholder="笔记标题…" id="noteTitle">
+   <div class="sidebar" id="sidebar">
+     <button class="toggle" id="toggleBtn" title="收起/展开">☰</button>
+     <button class="tool-btn active" id="penBtn" title="画笔"><span class="ico">✏️</span>笔</button>
+     <button class="tool-btn" id="eraserBtn" title="橡皮"><span class="ico">🧹</span>擦</button>
+     <button class="tool-btn" id="moveBtn" title="拖动"><span class="ico">✋</span>拖</button>
+     <div class="sep"></div>
+     <span class="size-label">粗细</span>
+     <input type="range" id="sizeSlider" min="1" max="16" value="3">
+     <div class="sep"></div>
+     <input type="color" id="colorPicker" value="#3a2a0a" title="颜色">
+     <div class="sep"></div>
+     <button class="tool-btn" id="clearBtn" title="清空"><span class="ico">🗑️</span></button>
+     <button class="tool-btn" id="saveBtn" title="保存"><span class="ico">💾</span></button>
    </div>
-
-   <div class="canvas-area">
-     <canvas id="canvas"></canvas>
-   </div>
-
-   <div class="bottom-bar">
-     <button id="penBtn" class="active">
-       <span class="icon">✏️</span> 画笔
-     </button>
-     <button id="eraserBtn">
-       <span class="icon">🧹</span> 橡皮
-     </button>
-     <div class="tool-group">
-       <input type="color" id="colorPicker" value="#3a2a0a">
+   <div class="main">
+     <div class="top-bar">
+       <h1>📝</h1>
+       <input type="text" placeholder="笔记标题…" id="noteTitle">
      </div>
-     <button id="sizeBtn">
-       <span class="icon">📏</span> 粗细
-     </button>
-     <button id="clearBtn">
-       <span class="icon">🗑️</span> 清空
-     </button>
-     <button id="saveBtn">
-       <span class="icon">💾</span> 保存
-     </button>
+     <div class="canvas-wrap" id="canvasWrap">
+       <canvas id="canvas"></canvas>
+     </div>
    </div>
  </div>
-
  <script>
-   const canvas = document.getElementById('canvas');
-   const ctx = canvas.getContext('2d');
-
-   const penBtn = document.getElementById('penBtn');
-   const eraserBtn = document.getElementById('eraserBtn');
-   const colorPicker = document.getElementById('colorPicker');
-   const sizeBtn = document.getElementById('sizeBtn');
-   const clearBtn = document.getElementById('clearBtn');
-   const saveBtn = document.getElementById('saveBtn');
-   const noteTitle = document.getElementById('noteTitle');
-
-   let drawing = false;
-   let mode = 'pen';
-   let lineSize = 3;
-   let lastX, lastY;
-
-   const sizes = [1, 3, 5, 8, 12];
-   let sizeIdx = 1;
-
-   function resize() {
-     const rect = canvas.parentElement.getBoundingClientRect();
-     const dpr = window.devicePixelRatio || 1;
-     const saved = canvas.toDataURL();
-     canvas.width = rect.width * dpr;
-     canvas.height = rect.height * dpr;
-     ctx.setTransform(1, 0, 0, 1, 0, 0);
-     ctx.scale(dpr, dpr);
-     ctx.lineCap = 'round';
-     ctx.lineJoin = 'round';
-
-     const img = new Image();
-     img.onload = () => ctx.drawImage(img, 0, 0, rect.width, rect.height);
-     img.src = saved;
+ const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+ const sidebar=document.getElementById('sidebar'),toggleBtn=document.getElementById('toggleBtn');
+ const penBtn=document.getElementById('penBtn'),eraserBtn=document.getElementById('eraserBtn'),moveBtn=document.getElementById('moveBtn');
+ const sizeSlider=document.getElementById('sizeSlider'),colorPicker=document.getElementById('colorPicker');
+ const clearBtn=document.getElementById('clearBtn'),saveBtn=document.getElementById('saveBtn');
+ const noteTitle=document.getElementById('noteTitle'),canvasWrap=document.getElementById('canvasWrap');
+ 
+ let mode='pen',lineSize=3,drawing=false,collapsed=false;
+ let lastX,lastY;
+ let offsetX=0,offsetY=0,scale=1;
+ let touches={},pinchStartDist=0,pinchStartScale=1,pinchStartOX=0,pinchStartOY=0;
+ let savedImage=null;
+ 
+ const toolBtns=[penBtn,eraserBtn,moveBtn];
+ function setMode(m){
+   mode=m;
+   toolBtns.forEach(b=>b.classList.remove('active'));
+   (m==='pen'?penBtn:m==='eraser'?eraserBtn:moveBtn).classList.add('active');
+ }
+ penBtn.onclick=()=>setMode('pen');
+ eraserBtn.onclick=()=>setMode('eraser');
+ moveBtn.onclick=()=>setMode('move');
+ 
+ toggleBtn.onclick=()=>{ collapsed=!collapsed; sidebar.classList.toggle('collapsed',collapsed); };
+ sizeSlider.oninput=()=>{ lineSize=parseInt(sizeSlider.value); };
+ 
+ function resizeCanvas(){
+   const rect=canvasWrap.getBoundingClientRect();
+   const dpr=window.devicePixelRatio||1;
+   const w=rect.width*dpr, h=rect.height*dpr;
+   const data=canvas.toDataURL();
+   canvas.width=w; canvas.height=h;
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.scale(dpr,dpr);
+   ctx.lineCap='round'; ctx.lineJoin='round';
+   const img=new Image();
+   img.onload=()=>{
+     ctx.save();
+     ctx.translate(offsetX,offsetY);
+     ctx.scale(scale,scale);
+     ctx.drawImage(img,0,0,rect.width,rect.height);
+     ctx.restore();
+     savedImage=canvas.toDataURL();
+   };
+   img.src=data;
+ }
+ resizeCanvas();
+ window.addEventListener('resize',resizeCanvas);
+ 
+ function canvasPos(e){
+   const r=canvas.getBoundingClientRect();
+   return {x:(e.clientX-r.left-offsetX)/scale, y:(e.clientY-r.top-offsetY)/scale};
+ }
+ function getTouches(e){
+   const ts=[];
+   for(let i=0;i<e.touches.length;i++) ts.push({x:e.touches[i].clientX,y:e.touches[i].clientY,id:e.touches[i].identifier});
+   return ts;
+ }
+ function tDist(t1,t2){ return Math.hypot(t1.x-t2.x,t1.y-t2.y); }
+ function tMid(t1,t2){ return {x:(t1.x+t2.x)/2,y:(t1.y+t2.y)/2}; }
+ 
+ function onDown(e){
+   e.preventDefault();
+   const ts=getTouches(e);
+   if(ts.length>=2){
+     pinchStartDist=tDist(ts[0],ts[1]);
+     pinchStartScale=scale;
+     pinchStartOX=offsetX; pinchStartOY=offsetY;
+     touches.pmid=tMid(ts[0],ts[1]);
+     return;
    }
-
-   resize();
-   window.addEventListener('resize', resize);
-
-   function getPos(e) {
-     const rect = canvas.getBoundingClientRect();
-     const cx = e.touches ? e.touches[0].clientX : e.clientX;
-     const cy = e.touches ? e.touches[0].clientY : e.clientY;
-     return { x: cx - rect.left, y: cy - rect.top };
+   if(mode==='move'){
+     drawing=false;
+     touches.ps={x:e.touches?e.touches[0].clientX:e.clientX, y:e.touches?e.touches[0].clientY:e.clientY};
+     touches.pox=offsetX; touches.poy=offsetY;
+     return;
    }
-
-   function penStart(e) {
-     e.preventDefault();
-     drawing = true;
-     const p = getPos(e);
-     lastX = p.x; lastY = p.y;
-     ctx.beginPath();
-     ctx.moveTo(lastX, lastY);
-
-     if (mode === 'eraser') {
-       ctx.globalCompositeOperation = 'destination-out';
-       ctx.lineWidth = lineSize * 4;
-     } else {
-       ctx.globalCompositeOperation = 'source-over';
-       ctx.strokeStyle = colorPicker.value;
-       ctx.lineWidth = lineSize;
-     }
+   drawing=true;
+   const p=canvasPos(e);
+   lastX=p.x; lastY=p.y;
+   ctx.save();
+   ctx.translate(offsetX,offsetY);
+   ctx.scale(scale,scale);
+   ctx.beginPath();
+   ctx.moveTo(lastX,lastY);
+   if(mode==='eraser'){
+     ctx.globalCompositeOperation='destination-out';
+     ctx.lineWidth=lineSize*3;
+   }else{
+     ctx.globalCompositeOperation='source-over';
+     ctx.strokeStyle=colorPicker.value;
+     ctx.lineWidth=lineSize;
    }
-
-   function penMove(e) {
-     if (!drawing) return;
-     e.preventDefault();
-     const p = getPos(e);
-     ctx.lineTo(p.x, p.y);
-     ctx.stroke();
-     lastX = p.x; lastY = p.y;
+ }
+ 
+ function onMove(e){
+   e.preventDefault();
+   const ts=getTouches(e);
+   if(ts.length>=2 && pinchStartDist>0){
+     const d=tDist(ts[0],ts[1]);
+     scale=Math.max(0.3,Math.min(5,pinchStartScale*(d/pinchStartDist)));
+     const mid=tMid(ts[0],ts[1]), pm=touches.pmid;
+     offsetX=pinchStartOX+(mid.x-pm.x);
+     offsetY=pinchStartOY+(mid.y-pm.y);
+     redraw();
+     return;
    }
-
-   function penEnd() {
-     drawing = false;
-     ctx.globalCompositeOperation = 'source-over';
+   if(mode==='move' && touches.ps){
+     offsetX=touches.pox+((e.touches?e.touches[0].clientX:e.clientX)-touches.ps.x);
+     offsetY=touches.poy+((e.touches?e.touches[0].clientY:e.clientY)-touches.ps.y);
+     redraw();
+     return;
    }
-
-   canvas.addEventListener('touchstart', penStart, { passive: false });
-   canvas.addEventListener('touchmove', penMove, { passive: false });
-   canvas.addEventListener('touchend', penEnd);
-   canvas.addEventListener('touchcancel', penEnd);
-   canvas.addEventListener('mousedown', penStart);
-   canvas.addEventListener('mousemove', penMove);
-   canvas.addEventListener('mouseup', penEnd);
-   canvas.addEventListener('mouseleave', penEnd);
-
-   penBtn.addEventListener('click', () => {
-     mode = 'pen';
-     penBtn.classList.add('active');
-     eraserBtn.classList.remove('active');
-   });
-
-   eraserBtn.addEventListener('click', () => {
-     mode = 'eraser';
-     eraserBtn.classList.add('active');
-     penBtn.classList.remove('active');
-   });
-
-   sizeBtn.addEventListener('click', () => {
-     sizeIdx = (sizeIdx + 1) % sizes.length;
-     lineSize = sizes[sizeIdx];
-     sizeBtn.querySelector('.icon').textContent = ['🔹','📏','🔶','🔸','🟠'][sizeIdx];
-   });
-
-   clearBtn.addEventListener('click', () => {
-     const rect = canvas.parentElement.getBoundingClientRect();
-     ctx.clearRect(0, 0, rect.width, rect.height);
-   });
-
-   saveBtn.addEventListener('click', () => {
-     const dataUrl = canvas.toDataURL('image/png');
-     const link = document.createElement('a');
-     const title = noteTitle.value.trim() || '未命名笔记';
-     const now = new Date();
-     const ds = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}_${String(now.getHours()).padStart(2,'0')}-${String(now.getMinutes()).padStart(2,'0')}`;
-     link.download = `${title}_${ds}.png`;
-     link.href = dataUrl;
-     document.body.appendChild(link);
-     link.click();
-     document.body.removeChild(link);
-   });
+   if(!drawing)return;
+   const p=canvasPos(e);
+   ctx.lineTo(p.x,p.y);
+   ctx.stroke();
+   lastX=p.x; lastY=p.y;
+ }
+ 
+ function onUp(e){
+   if(drawing){ ctx.restore(); drawing=false; ctx.globalCompositeOperation='source-over'; }
+   touches={}; pinchStartDist=0;
+   if(drawing||mode==='move') saveCanvas();
+ }
+ 
+ canvas.addEventListener('touchstart',onDown,{passive:false});
+ canvas.addEventListener('touchmove',onMove,{passive:false});
+ canvas.addEventListener('touchend',onUp);
+ canvas.addEventListener('touchcancel',onUp);
+ canvas.addEventListener('mousedown',onDown);
+ canvas.addEventListener('mousemove',onMove);
+ canvas.addEventListener('mouseup',onUp);
+ canvas.addEventListener('mouseleave',onUp);
+ 
+ canvas.addEventListener('wheel',e=>{
+   e.preventDefault();
+   scale=Math.max(0.3,Math.min(5,scale*(e.deltaY>0?0.9:1.1)));
+   redraw();
+ },{passive:false});
+ 
+ function saveCanvas(){ savedImage=canvas.toDataURL(); }
+ function redraw(){
+   if(!savedImage)return;
+   const rect=canvasWrap.getBoundingClientRect();
+   const dpr=window.devicePixelRatio||1;
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.scale(dpr,dpr);
+   const img=new Image();
+   img.onload=()=>{
+     ctx.save();
+     ctx.translate(offsetX,offsetY);
+     ctx.scale(scale,scale);
+     ctx.drawImage(img,0,0,rect.width,rect.height);
+     ctx.restore();
+   };
+   img.src=savedImage;
+ }
+ saveCanvas();
+ 
+ clearBtn.onclick=()=>{
+   const rect=canvasWrap.getBoundingClientRect();
+   const dpr=window.devicePixelRatio||1;
+   ctx.setTransform(1,0,0,1,0,0);
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.scale(dpr,dpr);
+   ctx.lineCap='round'; ctx.lineJoin='round';
+   offsetX=0; offsetY=0; scale=1;
+   savedImage=null; saveCanvas();
+ };
+ 
+ saveBtn.onclick=()=>{
+   const rect=canvasWrap.getBoundingClientRect();
+   const tmp=document.createElement('canvas');
+   tmp.width=rect.width*2; tmp.height=rect.height*2;
+   const tctx=tmp.getContext('2d');
+   tctx.fillStyle='#fffef7';
+   tctx.fillRect(0,0,tmp.width,tmp.height);
+   const img=new Image();
+   img.onload=()=>{
+     tctx.save();
+     tctx.translate(offsetX*2,offsetY*2);
+     tctx.scale(scale*2,scale*2);
+     tctx.drawImage(img,0,0,rect.width*2,rect.height*2);
+     tctx.restore();
+     const a=document.createElement('a');
+     const title=noteTitle.value.trim()||'未命名笔记';
+     const now=new Date();
+     const ds=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'_'+String(now.getHours()).padStart(2,'0')+'-'+String(now.getMinutes()).padStart(2,'0');
+     a.download=title+'_'+ds+'.png';
+     a.href=tmp.toDataURL('image/png');
+     a.click();
+   };
+   img.src=canvas.toDataURL();
+ };
  </script>
  </body>
  </html>
