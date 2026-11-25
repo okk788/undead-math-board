@@ -1,23 +1,30 @@
- # 系统文件
- .DS_Store
- Thumbs.db
- desktop.ini
+# 系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
 
 # 编辑器
- .vscode/
- .idea/
- *.swp
- *.swo
- *~
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
 
 # 临时文件
- *.tmp
- *.log
- *.cache
+*.tmp
+*.log
+*.cache
 
 # 依赖
- node_modules/
- __pycache__/
- *.pyc
- .venv/
- venv/
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# 调试产物（Claude/Playwright）
+.playwright-mcp/
+_collab/edge-profile/
+
+# 开发中间产物（本地保留，不入库）
+_collab/

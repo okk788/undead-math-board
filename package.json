@@ -1,8 +1,8 @@
 {
   "name": "handwritten-memo",
   "version": "1.0.0",
-  "description": "手写备忘录",
-  "main": "index.html",
+  "description": "亡灵数学画板（原手写备忘录）",
+  "main": "www/index.html",
   "scripts": {
     "dev": "npx cap sync",
     "build": "npx cap sync"
@@ -11,7 +11,9 @@
   "dependencies": {
     "@capacitor/android": "^8.6.2",
     "@capacitor/cli": "^8.6.2",
-    "@capacitor/core": "^8.6.2"
+    "@capacitor/core": "^8.6.2",
+    "mathjs": "^15.3.0",
+    "mathlive": "^0.111.4"
   },
   "devDependencies": {
     "typescript": "^7.0.2"

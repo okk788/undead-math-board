@@ -1,0 +1,408 @@
+# 手写备忘录 —— 项目说明（给接手的模型/AI 看）
+
+> 这份文档是**唯一权威的项目上下文**。读完它就能接手开发，不需要问用户。
+> 最后更新：2026-11-25，对应 `www/index.html` 145,939 字节。
+
+---
+
+## 一、这是什么
+
+一个**安卓平板手写数学画板 App**（应用名「亡灵数学画板」），对标 **MyScript Notes（原 Nebo）**：笔迹书写、函数公式、函数图像、图片标注。
+
+- 包名：`com.memo.handwritten`，应用名「亡灵数学画板」（2026-11-25 从「手写备忘录」改名，三处需同步：`www/index.html` 的 `<title>`、`capacitor.config.json` 的 `appName`、`android/app/src/main/res/values/strings.xml` 的 `app_name` + `title_activity_main`）
+- 目标设备：**联想小新 Pad Pro（国行，无 Google 服务）**，也兼容手机
+- 当前状态：**v1.0 正式版已提交**（commit `01ca85b`，versionName `1.0`，versionCode 11251250，笔迹为矢量存储）。仓库无远程，仅本地保管
+- 用户是中文使用者，**必须用简体中文交流**
+
+---
+
+## 二、技术栈与关键约束
+
+| 项 | 内容 |
+|---|---|
+| 壳 | Capacitor 8 + Android（`android/` 目录由 Capacitor 生成） |
+| 前端 | **纯 HTML/CSS/JS，单文件，无框架、无构建步骤** |
+| 绘图 | Canvas 2D API |
+| 数学 | MathLive 0.111.4（公式渲染/虚拟键盘）+ math.js 15.3.0（求解/画图） |
+| 依赖位置 | `www/vendor/mathlive/`、`www/vendor/math.js`（**本地打包，不走 CDN**） |
+| JDK | OpenJDK 21（Temurin） |
+| Android SDK | `D:\Android\sdk` |
+
+### 硬性约束（违反会出事）
+
+1. **所有代码都在 `www/index.html` 一个文件里**（约 180 KB，4405 行）。不要拆文件、不要引入构建工具。
+2. **不要自己改版本号文件**。用户明确说过"你不要随便改版本我让你直接覆盖"。`www/` 里不许放版本号。
+3. **只有 git commit 才算一个正式版本**。现在是开发阶段，改动不需要 commit。
+4. 中文注释，风格与现有代码保持一致（紧凑、少空行）。
+
+---
+
+## 三、目录结构
+
+```
+D:\手写备忘录开发\
+├── www\index.html          # ★ 整个应用（HTML + CSS + JS 全在这）
+├── www\vendor\             # MathLive + math.js 本地依赖（1.8 MB）
+│   ├── mathlive\mathlive.min.js
+│   ├── mathlive\mathlive-static.css
+│   ├── mathlive\fonts\*.woff2   (20 个字体)
+│   └── math.js
+├── android\                # Capacitor 生成的安卓工程
+│   └── app\src\main\java\com\memo\handwritten\MainActivity.java
+├── capacitor.config.json   # webDir: "www"
+├── package.json
+├── PROJECT.md              # ← 本文档
+├── README.md               # 旧的简单说明（内容已过时，以本文档为准）
+└── _collab\                # 历史备份（**不要删**，用户用来回滚）
+    ├── backup\             # 每个危险改动前的手工备份
+    └── 2026-11-24_v2.0改版.txt   # 早期与 codex 的协作记录
+```
+
+---
+
+## 四、构建与部署（每次改完 `www/index.html` 必做）
+
+用户要求**自动打包**，不用问。完整流程：
+
+```bash
+# 1. 递增版本号（用 月日时分，天然递增；否则平板上装不上）
+#    改 android/app/build.gradle:
+#      versionCode <月日时分>      例如 11250017
+#      versionName "dev-<月日-时分>"  例如 dev-1125-0016
+
+# 2. 同步前端到安卓
+cd "D:/手写备忘录开发"
+npx cap sync android
+
+# 3. 编译
+cd android
+ANDROID_HOME="D:\\Android\\sdk" ./gradlew assembleDebug
+
+# 4. 覆盖到固定路径（文件名不带版本号）
+cd ..
+cp android/app/build/outputs/apk/debug/app-debug.apk "D:/手写备忘录.apk"
+
+# 5. 必须校验：APK 里的 index.html 与源文件逐字节一致
+python -c "
+import zipfile,io
+a=zipfile.ZipFile('D:/手写备忘录.apk')
+print(a.read('assets/public/index.html')==io.open('www/index.html','rb').read())
+"
+```
+
+**为什么必须递增 versionCode**：用户曾反馈"安装包没更新"，原因是 versionCode 恒为 1，安卓直接跳过安装。
+
+### 语法自检（改完必跑）
+
+文件没有构建步骤，一个括号错误就整页白屏。用 acorn 检查：
+
+```bash
+node -e "
+const fs=require('fs'),acorn=require('acorn');
+const s=fs.readFileSync('www/index.html','utf8');
+const m=[...s.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)];
+m.forEach(x=>{try{acorn.parse(x[1],{ecmaVersion:'latest'});console.log('OK');}
+catch(e){console.log('FAIL',e.message);}});
+"
+```
+
+### 浏览器调试环境
+
+- 静态服务器：`cd www && python -m http.server 8931 --bind 127.0.0.1`
+- 调试浏览器：Edge 带 `--remote-debugging-port=9222 --user-data-dir=<独立目录>`
+- Playwright MCP 通过 9222 连接
+
+**⚠️ 血泪教训**：调试 Edge 窗口**必须在后台时 `document.visibilityState === 'hidden'`**，此时 Playwright 的 `page.mouse.*` 真实鼠标事件**根本不会派发**。测交互前先 `page.bringToFront()` 并确认 `visibilityState==='visible'`，否则会得到一堆假的失败结果。
+
+---
+
+## 五、代码结构（`www/index.html` 内部分区）
+
+文件是 `(function(){ 'use strict'; ... })()` 包裹的 IIFE。**所有变量都是函数作用域，外部拿不到**（调试时 `window.xxx` 是 undefined，这是正常的）。
+
+### CSS 分区（1–388 行）
+- 主题变量在 `:root`：白纸 + 浅灰面板 + 紫色强调 `--accent:#6C4CF1`（贴 MyScript 官网浅色）
+- 三层布局：`.notes-panel`（侧边栏 272px，可收起）+ `.main`（`.topbar` 52px / `.toolbar` 52px / `.canvas-area`）
+
+### HTML 结构（393–673 行）
+```
+.app
+ ├ .notes-panel          笔记列表（可收起）
+ └ .main
+    ├ .topbar            标题 / 撤销 / 重做 / 保存 / + / 更多
+    ├ .toolbar           文字 图片 笔 荧光笔 橡皮 套索 | 颜色 | 清空
+    │   └ #mathPanel     ★ 插入面板（文字/公式，面板本体挂在这里）
+    └ .canvas-area
+       └ .canvas-wrap#canvasWrap
+          ├ .img-layer#imgLayer    z=0  图片（★ 选中的时候临时提到 z=3）
+          ├ .grid-canvas#gridCanvas z=1  网格
+          ├ #canvas                 z=2  笔迹
+          └ .obj-layer#objLayer     z=3  文字/公式/函数图
+```
+
+**层级设计意图**：图片在最下面 → 笔可以画在图片上；文字/公式在最上面 → 永远可点。
+
+### JS 主要模块（函数名 → 行号约数）
+
+| 模块 | 关键函数 |
+|---|---|
+| 工具切换 | `activateTool()` / `closeAllPanels()` / `positionPanel()` |
+| 颜色 | `applyColor()` / `syncPresets()` |
+| 撤销重做 | `pushUndo()` `undo()` `redo()` `applyState()` `applySnapshot()` `serializeObjs()` `restoreObjs()`，上限 30 步 |
+| 画布调度 | `resizeCanvas()` `drawGrid()` `drawCursor()` `redraw()` `redrawAll()` `commitStroke()` |
+| 坐标 | `worldToScreen()` `screenToWorld()` `placeObj()` `syncObjs()` |
+| 笔迹事件 | `onDown()` `onMove()` `onUp()` |
+| 笔锋 | `readPressure()` `widthFromPressure()` `widthFromSpeed()` `drawTaperedSeg()` |
+| 对象系统 | `selectObj()` `createTextObj()` `createImageObj()` `createMathObj()` `createPlotObj()` `attachObjBehavior()` |
+| 拖动缩放 | `startDrag()` `onDragMove()` `onDragEnd()` `startResize()` `onResizeEnd()` |
+| 图片带墨 | `imgWorldRect()` `grabInkUnder()` `bakeDragInk()` `hitImgObjAt()` |
+| 数学 | `latexToExpr()` `findVars()` `parsePoly()` `extractCoeffs()` `solveEquation()` `numericSolve()` |
+| 求导 | `addDerivButton()` `deriveFromEl()` `parseFuncText()` `beautifyExpr()` `isFiniteExpr()` `updateDerivGroup()` |
+| 画图 | `drawPlotToCanvas()` `drawFunctionPlot()` `chooseStep()` `fmtNum()` |
+| 插入面板 | `openMathPanelFrom()` `openMathPanelAt()` `positionPanelAtPoint()` `setInputType()` `currentInputText()` `applyInputColor()` `resetInputPanel()` |
+| 数学键盘 | `ensureKbdCloseBtn()` `showMathKeyboard()`（MathLive 虚拟键盘配置在此附近） |
+| 笔记 | `loadNotes()` `saveNotes()` `renderNotes()` `createNote()` `switchNote()` `saveCurrentNote()` `deleteNote()` `clearAllObjects()` |
+
+---
+
+## 六、核心实现细节（改代码前必须理解）
+
+### 1. 双缓冲笔迹系统
+
+```js
+const buffer = document.createElement('canvas'), bctx = buffer.getContext('2d');
+```
+
+- `#canvas` 是**可见层**，绘制当前正在画的笔画
+- `buffer` 是**底图层**，存所有已完成的笔画
+- `redraw()`：先清可见层，再在变换后把 `buffer` 画上去
+
+**`commitStroke()` 是全项目最容易出错的地方**（历史上出过"空缓冲"bug）：
+
+```js
+function commitStroke(){
+  const d = window.devicePixelRatio||1;
+  bctx.setTransform(1,0,0,1,0,0);
+  bctx.clearRect(0,0,buffer.width,buffer.height);
+  bctx.setTransform(1/scale, 0, 0, 1/scale, -d*offsetX/scale, -d*offsetY/scale);
+  bctx.drawImage(canvas, 0, 0);
+  bctx.setTransform(1,0,0,1,0,0);
+}
+```
+
+**`-d*offset` 里的 `d` 不能少**：canvas 的 backing store 是 `CSS像素 × dpr`，而 `offsetX/scale` 是 CSS 像素。少乘 `d` 会让图跑到屏幕外，表现为"画完就没了"。
+
+### 2. 指针事件（平板能用的关键）
+
+- 统一用 **Pointer Events**（`pointerdown/move/up/cancel`），不用 mouse/touch 单独处理
+- `.obj` 必须有 **`touch-action:none`**，否则手指拖动会被浏览器当成滚动，`pointermove` 中途被 cancel
+- 拖动/缩放要用 `setPointerCapture`，手指滑出元素范围后事件才连续
+- **双指捏合缩放**用 touch 事件（`touches.length>=2`）
+- 压力值：`e.pressure`；鼠标恒定 0.5 要当"无压力"处理（`readPressure()` 返回 -1 哨兵）
+- **触摸双击判定模板**（图片/文字对象各有一份）：只认 `pointerType==='touch'`，pointerdown 记起点、pointerup 判定（位移<12px 且按住<320ms 算 tap；两 tap 间隔<420ms 且相距<40px 算双击）。**双击触发时不要 `stopPropagation`**——document 上的 `onDragEnd` 还得跑，否则 `dragState` 泄漏
+
+### 3. 互动手势分工（用户明确定过）
+
+| 输入 | 行为 |
+|---|---|
+| **笔（pointerType === 'pen'）** | 写字/画线，**永远**不会拖动对象 |
+| **单指 / 触摸滑动** | **画画**（和笔一样）。平移画板改用双指 |
+| **双指捏合** | 以双指中点为锚缩放（缩小/放大都不位移内容）。捏合期间不会开新笔画 |
+| **按住已有对象后滑动** | 拖动该对象（只移动按到的那个，不产生笔迹） |
+| **双指** | 捏合缩放，锚点在双指中点 |
+| **滚轮** | 以指针为锚点缩放 |
+| **双击图片** | 进入图片拖动/缩放模式 |
+| **套索工具 + 点图片** | 选中并拖动图片 |
+
+### 4. 图片带墨拖动（`grabInkUnder` / `bakeDragInk`）
+
+这是本项目最巧的一块。**笔迹是烘焙在像素里的，不是对象**，所以拖图片时笔迹本来会留在原地。
+
+解决思路——"切墨片"：
+
+1. 拖动**真正开始移动**时（`pendingInk` 标志，阈值 2px）：`grabInkUnder()`
+   - 把图片覆盖区域从 `buffer` 和 `canvas` 里 `clearRect` 掉
+   - 那块像素另存为 `dragInk.spr`
+2. 拖动过程中：`redraw()` 里把 `dragInk` 画在图片当前世界坐标
+3. 拖动结束：`bakeDragInk()` 把墨片 `drawImage` 回 `buffer` 的新位置
+
+**注意**：`pendingInk` 必须等到真正移动才触发，否则只点一下图片也会把笔迹切走并压入空撤销点。
+
+### 5. 图片可见性与点击
+
+图片在 z=0、画布 z=2 且整层接收点击 → **图片天然收不到任何指针事件**。
+
+所以：
+- 选中图片时给 `#imgLayer` 加 `.raised`（z-index:3），`raiseImgLayer(true)`
+- 取消选中 / 点空白时降回 z=0
+- `hitImgObjAt(x,y)` 用 `document.elementsFromPoint()` **穿透**画布找到底下的图片
+
+**大坑**：全局 `document.addEventListener('pointerdown', ...)` 里"点空白取消选中"的逻辑，双击时 `e.target` 是画布而不是 `.obj`，会把刚选中的图片立刻取消。已经加了 `if(hitImgObjAt(...)) return;`。
+
+### 6. 数学输入：两套输入框（历史包袱，别乱合并）
+
+- `#textInput` — 普通 `<textarea>`，走系统输入法，输入**文字**
+- `#mathInput` — 隐藏的 `<math-field>`，走 MathLive 虚拟键盘和公式渲染
+- **所有 math-field 必须 `virtual-keyboard-mode="manual"`**（面板的和画布公式对象的都是）。auto 模式（默认值）下 MathLive 会在键盘 hide 后因为有聚焦的 math-field 又自动弹回来，表现为"键盘收不住"。manual 模式改为显式控制：双击公式对象时 `showMathKeyboard()`，退出编辑时 `blur()+hide()`
+
+切换逻辑：
+- 手动点「公式」标签 / 点数学键盘按钮 → `.math-input-wrap` 加 `show-math`，textarea 隐藏、math-field 显示
+- `currentInputText()` **按当前模式决定读哪个框**
+- math-field 必须常驻 `inputmode="none"`，否则安卓会同时弹系统输入法，两个键盘抢输入
+
+**历史 bug**（已修）：数学键盘把符号写进 math-field，但插入时读的是 textarea → 点了没反应。
+
+### 7. 插入面板定位
+
+`#mathPanel` 在 `.toolbar` 内部，而 toolbar 是 `position:relative`。所以面板坐标以 toolbar 为原点，但边界用 `window.innerWidth` 算 → 侧边栏展开时会偏出屏幕。
+
+修法：点画布位置弹出的面板加 `.at-point` 类（`position:fixed`），用 `positionPanelAtPoint()` 按**视口坐标**定位，先试右下、放不下翻左侧/上方，最后钳制在视口内。`resize` 时重定位。
+
+### 8. 对象系统约定
+
+- 世界坐标存 `el.dataset.wx / wy`，屏幕坐标由 `syncObjs()` 在每次 `redrawAll()` 时重算
+- `el.dataset.baseScale`、`dataset.fontSize`、`dataset.w/h` 都是**世界坐标单位**
+- 文字对象用 `.txt-inner` 内层承载 `contenteditable`，手柄/删除按钮挂外层 → 编辑不会破坏结构
+- 撤销快照 = `{img: dataURL, objs: 序列化数组}`，**在 `pointerdown` 时压栈**（不是 up，否则存的是画完的状态）
+
+### 9. 笔记系统与启动流程
+
+- `localStorage` 键：`hm_notes_v1`，结构 `[{id, title, created, updated, strokes, objs, view, ink?}]`
+  - `strokes` 是矢量笔迹（`[[x,y,w],…]` 压缩数组），`ink` 只存在于老版本笔记里（兼容读入 `legacyInk`）
+  - **画布内容已持久化**：墨迹 + 对象 + 视图（平移缩放）全部保存，切笔记/重开 App 都能恢复
+- **启动流程（2026-11-25 改）**：
+  1. 无笔记 → `#launchScreen` 全屏空白，正中一个「新建笔记」按钮
+  2. 有笔记 → `#libScreen` 笔记库，卡片网格 `grid-template-columns: repeat(auto-fill, minmax(190px,1fr))`，从左上角排开
+  3. 点卡片 → `openNote(id)` 进入编辑器（`hideScreens()`）
+  4. 编辑器顶栏最左的 `#backToLibBtn` → `showLibrary()` 返回笔记库
+  - 新笔记默认标题 = 创建时间，格式 `M月D日 HH:MM`（`noteDefaultTitle()`）
+  - 卡片缩略图由 `drawThumb()` 用矢量重放绘制（等比适配、自动求包围盒）；无笔迹时显示占位图标
+- 笔记库卡片删除按钮常驻右上角（平板无 hover）
+
+---
+
+## 七、当前功能清单
+
+**已完成**：
+- [x] 笔（三种笔刷：圆珠笔/钢笔带笔锋/马克笔）、荧光笔、橡皮（圆形半透明光标）
+- [x] 颜色/粗细独立设置，点击展开二级面板
+- [x] 单指平移、双指缩放、滚轮锚点缩放
+- [x] 撤销/重做（30 步，含对象状态）
+- [x] 可收起笔记侧边栏，新建/切换/删除笔记
+- [x] 插入文字（8 色 + 自定义取色器，颜色在输入框下方）；**双击进编辑——平板触摸双击自己判定**（见第五节 attachObjBehavior）
+- [x] 插入公式（MathLive 渲染，可双击编辑）
+- [x] 解方程（一元一次/二次，含复数根、数值解法）
+- [x] 函数画图（可插入画布，公式改图像跟着变，可调 x 范围）；**画图时自动把原函数插在图像上方**，与图像共用一个撤销点。标签用 `createMathObj` 渲染（MathLive/KaTeX 数学字体：x 斜体、上标正常），不是纯文本
+- [x] **求导按钮 f′**：函数标签/图像右上角（删除键左侧），点一下在原图下方插入导函数标签（紫色，同样是数学字体）+导函数图像，同一撤销点。用 `math.derivative`+`math.simplify`；`beautifyExpr` 只美化标签显示（2*x→2x），`dataset.expr` 保留可解析式。支持任意阶导（导函数自己也带按钮）。用 `derivGroup` 把源函数标签/图像/导函数绑定，改原函数后 `updateDerivGroup` **递归**让整条导数链跟着重算（x²→x³ 时 2x→3x²、2→6x）。配对查找要兼容两条路径：普通函数靠 `linkId`，导函数没有 linkId 只能靠 `derivOf` 找配对标签
+- [x] 数学键盘「数学」「数字」两个布局都有退格键 `[backspace]`（键盘默认停在「数学」布局，别只改「数字」）
+- [x] **数学键盘不会自己弹回来**：控制策略必须用 `math-virtual-keyboard-policy="manual"`（属性 + `mf.mathVirtualKeyboardPolicy` property 都设）。`virtual-keyboard-mode="manual"` 在 MathLive 0.111 **不生效**，策略仍是 `auto` → 输入框一聚焦键盘就弹。全局再设 `mathVirtualKeyboard.mode='manual'`，并用 `MutationObserver` 兜住动态创建的 math-field
+- [x] **粘连标识符自动拆分**（`splitGluedName`）：数学键盘按 `x` `2` 时 MathLive 存成字面量 `x2`，按 `sin` `x` 存成 `sinx`。现在 `x2→x^2`、`sinx→sin(x)`、`lnx→log(x)`、`xx→x*x`。**函数名后面必须包成 `sin(x)`，不能写成 `sin*x`** —— math.js 无法对函数对象求乘，会报 `Unexpected type of argument in multiply`
+- [x] 插入图片，双击进入拖动/缩放，**拖动时图片上的笔迹跟着走**
+- [x] 笔可以穿透图片写字
+- [x] 插入面板跟随点击位置弹出，不出界
+- [x] 沉浸式全屏（隐藏状态栏/导航栏）+ 屏幕常亮
+- [x] **KaTeX 字体本地加载**：必须设 `MathfieldElement.fontsDirectory='vendor/mathlive/fonts'`。不设的话 MathLive 会去 CDN 拉字体，平板离线必然失败 → 静默退回系统字体，公式看着"不是数学字体"（DOM 里 class 还是 `ML__mathit`，但字形是错的，只有比对实际 woff2 请求才能发现）
+- [x] **数学键盘避让面板**：键盘占屏幕底部时，把 `.toolbar` 的 z-index 提到 120（面板在 toolbar 的堆叠上下文里，自己的 z-index:300 出不去），并把面板整体推到键盘上沿之上。键盘真实高度看 `.MLK__backdrop`，不是铺满全屏的 `.ML__keyboard`
+- [x] 输入法避让：`MainActivity.applyImeInsets()` 把键盘高度作为根视图底部 padding，WebView 变矮触发 resize，面板自动顶到键盘上方（否则沉浸式下键盘会盖住插入面板）
+- [x] 工具栏高亮互斥：`activateTool()` 要清 `#toolbar .tool.active` 全集，不能只清 `tools` 表（套索/文字/图片不在表里，否则切到画笔后套索还亮着）
+
+- [x] **搜索笔记**：侧边栏搜索框输入即过滤（标题不区分大小写），无结果显示「没有匹配的笔记」，Esc 清空
+- [x] **关于面板**：顶栏「更多」按钮弹出版本与手势说明（原来是 `alert('更多设置')` 占位）
+- [x] **画布内容持久化**：墨迹（PNG dataURL）+ 对象（`serializeObjs`）+ 视图（平移缩放）都存进笔记记录，切换笔记和重开 App 都能恢复。写入有 900ms 防抖（`markCanvasDirty`）；**切笔记/新建/删除/切后台/关闭页面都会先 `flushCanvasSave()` 立即落盘**，否则防抖没到就切走 = 丢内容。localStorage 超限时降级为只存对象并提示
+- [x] **PNG 导出包含所有图层**：图片层 + 笔迹层 + 文字/公式/函数图像，2 倍分辨率。**旧版只导出笔迹层，图片和文字全丢**
+
+**已知未完成**：
+- [ ] 套索框选（目前套索只是"选中图片+平移"）
+- [ ] 手写公式识别（方案已定：Mathpix `/v3/strokes`，需要 app_id/app_key，**暂停中**）
+- [ ] 导出 PDF / 分享
+
+---
+
+## 八、重要历史教训（避免重蹈覆辙）
+
+1. **`_build.py` 事件**：曾用脚本批量替换导致整个文件语法错误 + 另一份文件被覆盖成 `test`（4 字节），丢失未提交改动。**批量替换前必须备份到 `_collab/backup/`，改完立刻 acorn 检查。**
+
+2. **`IndexSizeError: radius -0.5 is negative`**：`readPressure()` 返回的 `-1` 哨兵值漏进了宽度计算。所有宽度都要 `Math.max(0.8, w)`。
+
+3. **撤销看起来没反应**：两个原因叠加 —— (a) 恢复后 `redrawAll()` 又把 buffer 画回去盖掉了；(b) `pushUndo()` 放在 `onUp`。修法：`applySnapshot()` 同时写 canvas 和 buffer，`pushUndo()` 移到 `onDown`。
+
+4. **文本缩放变成竖排**：`.text-obj` 加了 `width:max-content`。
+
+5. **平板上文字拖不动**：`.obj` 缺 `touch-action:none` + `setPointerCapture` 阻止了事件冒泡到 document。两处都要改。
+
+6. **测试环境骗人**：后台窗口下 Playwright 鼠标事件不派发（见第四节）。因此**不要**因为一次测试失败就大改代码，先确认 `visibilityState`。
+
+7. ~~代码里有两个垃圾文件~~（根目录 `{if(mode`、`{initSize()`）—— 已于 2026-11-25 删除。
+
+8. **MathLive 虚拟键盘的退格键不是普通键帽**：`[backspace]` 渲染成 `.MLK__action`（class 含 `action`）元素，里面是 `<svg><use href="#svg-delete-backward">`，**不在 `.MLK__keycap` 列表里**。DOM 断言"有没有退格键"时按 keycap 找会永远找不到、误判为没生效。另外键盘弹出默认停在 `layouts[0]`（「数学」布局），只在「数字」布局加键用户根本看不到。
+
+9. **`page.evaluate` 里跑 `await` 长流程容易 120s 超时**，且窗口失焦（`visibilityState==='hidden'`）时 Chromium 会节流 `img.onload` 等回调，导致撤销这类"异步生效"的逻辑看起来没反应。正确姿势：用 `page.waitForTimeout()`（Playwright 侧等待，不受页面节流）分步操作，每步单独 `evaluate` 查询；PowerShell `SetForegroundWindow` 激活窗口不一定保得住，以 Playwright 侧等待为准。
+
+10. **`overflow:hidden` 会裁掉悬浮按钮**：`.plot-obj` 原本用 `overflow:hidden` 做圆角，而删除叉号(`right/top:-14px`)、求导按钮(`top:-14px`)都定位在容器外 → 被裁掉 13px，"叉号不完整"。圆角改由 canvas 自己 `border-radius` 承担，容器必须 `overflow:visible`。凡是容器外定位的悬浮 UI，祖先一律不能裁切。
+
+11. **面板定位用错参照系**：`.math-panel`/`.subpanel` 的 `offsetParent` 是 `.toolbar`，`left` 是「相对 toolbar 左边缘」的值，但代码里用 `window.innerWidth` 算右边界 → 差一个侧边栏宽度(272px)+工具栏内边距，面板被推到屏幕外 262px。**凡是相对 toolbar 定位的面板，边界必须用 `toolbar.getBoundingClientRect().width`**，统一走 `placePanelInToolbar()`；工具栏比面板还窄时（竖屏手机）退回 `position:fixed` 按视口坐标定位。
+
+12. **导函数链要按 derivOf 配对**：普通函数标签/图像靠 `linkId` 配对，但导函数图像没有 `linkId`、只有 `derivOf`。从一阶导再求导时若只按 `linkId` 找兄弟，一阶导标签不会纳入新组，高阶导链就断（改原函数后二阶导永远不更新）。`updateDerivGroup` 还需**递归**更新下游，否则只更新一阶。
+
+13. **`let` 声明位置引发 TDZ**：`lastPanelPoint` 原本声明在 `openMathPanelFrom` 之后，但函数体里给它赋值 → 首次点「插入文字」就报 `Cannot access 'lastPanelPoint' before initialization`，整个面板打不开。**IIFE 内的 `let`/`const` 一旦被靠前的函数引用，声明必须提前。** 这类错误会连带让后续代码看起来"全坏了"（当时还伴随键盘不弹），排查时先看控制台第一条报错。
+
+14. **MathLive 音效 404**：`mathVirtualKeyboard.sounds=false` 不生效，MathLive 认的是 `MathfieldElement.soundsDirectory`。不关的话会反复 404 请求 `vendor/mathlive/sounds/keypress-standard.wav`（本地没打包音效文件）。
+
+15. **MathLive 的 `visibilitychange` 在本版本不派发**：监听它做键盘避让永远不触发。改用 `setInterval` 轮询 `mathVirtualKeyboard.visible` 检测显隐变化。
+
+16. **对象类型切换会丢交互兜底**：函数标签从 `createTextObj` 改成 `createMathObj` 后，"平板触摸双击自判定"那套逻辑没有跟着搬过去（只有 `dblclick` 监听），平板不派发 `dblclick` → 双击改不了函数。**任何对象改成新类型时，检查文字/图片那两套触摸兜底是否也需要复制。** 同理，`restoreObjs` 里各类型的属性恢复、求导按钮补挂也要同步。
+
+17. **导出 PNG 容易只导笔迹**：`#canvas` 只是笔迹层，图片在 `#imgLayer`、文字/公式/图像在 `#objLayer`。导出必须按屏幕坐标把所有层合成（图片和函数图的内层 canvas/img 可 `drawImage`，文字用 `fillText`，公式取 `math-field.value` 用 KaTeX 字体重绘）。
+
+18. **写 JS 字符串里的 `
+` 特别容易踩坑**：用 Python 批量替换时 `'
+'` 会被解释成真换行，把 JS 字符串截断成两行 → `Unterminated string constant`。批量改写含转义的 JS 后必须立刻 acorn 检查。
+
+19. **启动时恢复内容必须放在文件末尾的初始化块**：`loadCanvasFromNote()` 内部会读写 `selectedObj`/`insertMode`，而这两个 `let` 声明在文件中段。如果在 `loadNotes()` 之后立刻调用，会触发 `Cannot access 'X' before initialization`（TDZ），整个 App 白屏。**IIFE 里越晚声明的 `let/const`，越不能在被靠前的代码调用到。**
+
+20. **防抖保存必须配 flush**：画布写入用 900ms 防抖避免频繁写 localStorage，但「切笔记 / 新建 / 删除 / 切后台 / 关闭页面」这些时刻必须立刻 `flushCanvasSave()`。只靠防抖会在用户快速切换时丢掉最后几笔（实测：画完 80ms 内切走，不 flush 就丢）。
+
+21. **单指改成画画后，捏合会污染笔迹**：`onUp` 里的 `commitStroke()` 是按「当前 scale/offset 的逆变换」把整块画布重新烘焙进底图的。如果捏合时 `drawing` 还是 true（第一根手指已经起笔），捏合改了 scale/offset 后再松手，就会用**新的**变换去烘焙旧像素 → 位移叠加两次，整页内容飞出屏幕。修法三件套：
+    - `onDown` 的双指分支先调 `abortStroke()`（丢弃半截笔画 + 回滚那次 pushUndo + 还原 redo 栈）
+    - 加全局 `pinching` 状态闸门：`onDown` / `onMove` / `pointerdown` 都检查，捏合中一律不接笔画
+    - `pointerup` 捏合中直接 return，**不要**走 `onUp`；`pinchStartDist` 只在 `touchend`（全部手指抬起）时清零，否则抬一根手指就把捏合打断
+
+22. **`.plot-obj` 内层 canvas 不跟容器缩放**：`drawPlotToCanvas()` 会写死 `canvasEl.style.width='380px'`（行内样式），优先级高于 CSS 的 `.plot-obj canvas{width:100%}`。捏合缩小后容器变 114px、canvas 仍是 380px → 溢出，表现成「函数图像错位 + 一片空白」。修法：`syncObjs()` 的 plot 分支里同时把 canvas 设成 `100%`，并在捏合结束/滚轮缩放后调 `redrawPlotsCrisp()` 按新尺寸重绘一次（只靠 CSS 拉伸会糊）。
+
+23. **`pointercancel` 捏合时必须 abortStroke**：写字中途第二根手指落下，系统会派发 `pointercancel`。原来的处理器无条件 `onUp()` → `commitStroke()` 用变化中的 `scale/offset` 把整块画布重新烘焙，已写好的内容会被错误位移、甚至整页错乱。现在捏合中直接 `abortStroke()` 丢弃半截笔画并 return。
+
+24. **测前端改动一定要带 cache-buster**：`page.goto('http://.../index.html')` 会命中浏览器缓存，拿到旧文件，导致「明明改了但测试没变化」的假失败。统一用 `index.html?v=Date.now()`，并先用 `fetch` 校验新代码特征字符串确实存在，再开始测。这一坑在修函数图像缩放时白费了一轮。
+
+25. **触摸/滚轮监听必须绑在 `.canvas-wrap`，不能绑 `#canvas`**：`#objLayer`(z=3) 与 `#canvas`(z=2) 是**兄弟节点**，文字/公式/函数图像都是 `.objLayer` 的子元素。手指落在这些对象上时，事件冒泡路径是「对象 → #objLayer → .canvas-wrap → …」，**不经过 #canvas**。监听绑在 `#canvas` 上就永远收不到 → 在图像/文字上双指缩放完全失效、图像不跟着缩放（用户看到的就是「错位 + 空白」）。同理 `wheel` 也一并绑到 wrap 上。诊断方法：在 `#canvas` 上加捕获阶段 `touchstart` 探针，若在对象区域内一次都不触发，就是这个原因。
+
+26. **`commitStroke()` 绝不能整块清空底图**（"双指之后字迹消失"的真凶）：底图按世界坐标存储，但 canvas 只有**视口内**内容。原来 `bctx.clearRect(0,0,buffer.width,buffer.height)` 再整块 `drawImage(canvas)`，等于把视口外的笔迹永久擦掉。缩放把内容推出视口后再落一笔，旧笔记就没了。修法：只清理「当前可见的世界矩形」`(0-offset)/scale ~ (w-offset)/scale`，其余保留。`applySnapshot()` 同理。
+
+27. **底图范围必须大于视口**：底图原本尺寸 = 视口尺寸，双指缩小后可见世界范围翻倍，右半边落笔会被裁掉。现在 `BUF_MULT=2`，底图覆盖 `2×视口` 的世界范围，`redraw()` 里按 `BUF_WORLD_W/H` 绘制。
+
+28. **`resizeCanvas()` 改尺寸会清空 buffer**：canvas 的 `width/height` 一赋值就清空。只从 canvas 恢复会丢掉视口外内容（收侧边栏、转屏时踩到）。必须先备份旧 buffer，改尺寸后按世界坐标画回去。
+
+29. **多指针会抢走笔画状态**：笔正在写时手指/手掌落屏，`pointerdown` 会覆盖 `activePointerId` 并二次执行 `onDown`（重复 `ctx.save()` + `pushUndo()`），随后笔的 move 全被丢弃，最后 `commitStroke()` 用状态错乱的 canvas 覆盖底图 → 字迹消失。修法：`pointerdown` 里 `if(drawing)return`；`onDown` 里同样加一道；`pointercancel` 按 `pointerId` 过滤，别让杂散指针终止正在写的那一笔。
+
+30. **笔迹已改为矢量存储（架构级变更）**：旧方案把「视口画布」按逆变换烘焙回底图，缩小后写回等于放大（实测墨点 613→4082，笔迹越提交越粗越糊），且底图范围固定，缩小时可见世界范围超出底图直接被裁 —— 这就是反复修不好的「双指后字迹消失」。现在：
+    - `strokes[]` 存世界坐标点列 `{mode,brush,color,size,alpha,pts:[{x,y,w}]}`，`curStroke` 是正在画的那笔
+    - `redraw()` 每次按当前 `scale/offset` 重放所有笔迹 —— 缩放平移只改变变换矩阵，笔迹数据不变，**永不丢失、永不模糊**
+    - `commitStroke()` 只把 `curStroke` 推进 `strokes`，不做任何像素烘焙
+    - 橡皮也矢量化：以 `destination-out` 顺序重放，语义与逐像素擦除一致（注意橡皮必须按顺序参与重放，不能提前合并）
+    - 撤销快照存 `strokes` 数组（`snapshotState()`），不再存 `canvas.toDataURL()`（位图会被当前缩放级别固化）
+    - 笔记持久化存矢量（体积比 PNG 小得多），旧笔记的 `n.ink` PNG 转为 `legacyInk` 垫在最底层，保证老内容不丢
+    - 底图 `buffer` 与 `BUF_MULT` 体系已废弃（曾占 89MB 显存），不要复活
+    - 拖动图片带墨改为矢量：按「笔迹重心是否落在图片矩形内」判定整笔归属，松手把位移写进点坐标
+
+31. **存储格式与内存格式字段名必须对齐**：`strokes` 在内存里是 `{mode,brush,color,size,alpha,pts:[{x,y,w}]}`，存进 localStorage 时压缩成 `{m,b,c,s,a,p:[[x,y,w]]}` 省空间。`drawThumb()` 一开始按内存格式去读存储数据，`st.pts` 全是 undefined → 包围盒算不出来 → 直接返回 false，卡片缩略图永远画不出来（表现为「占位图标」）。修法：加 `decodeStoredStroke()` 统一解码后再画。**任何跨「内存/持久化」边界读笔迹的地方都要先解码。**
+
+---
+
+## 九、给接手者的行为准则
+
+1. **全程简体中文**回复用户（代码/命令/路径保持原文）。
+2. 改完 `www/index.html` **自动打包覆盖 `D:\手写备忘录.apk`**，不用问。
+3. 不要打断用户测试；用户说"慢"时说明他等急了，**直接说结论和进度，少解释**。
+4. 用户描述简略（"会错意思了"、"现在插入的图片改不了大小"），要**结合上下文推断真实意图**，必要时先确认再动手。
+5. **不要自作主张加功能**。用户说过"不要乱加笔按照官网来"。
+6. 改动前备份到 `_collab/backup/`，改完整理清理（移除调试探针、临时文件）。
+7. 用户的平板没有 Google 服务，**不要推荐任何依赖 GMS 的方案**。

@@ -1,121 +1,1221 @@
- <!DOCTYPE html>
- <html lang="zh-CN">
- <head>
- <meta charset="UTF-8">
- <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
- <title>手写备忘录</title>
- <style>
- *{margin:0;padding:0;box-sizing:border-box}
- html,body{height:100%;overflow:hidden;background:#f5e6c8;font-family:"Microsoft YaHei","PingFang SC",sans-serif;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
- .app{height:100%;display:flex;background:#f5e6c8}
- .sidebar{display:flex;flex-direction:column;align-items:center;gap:8px;padding:12px 6px;padding-top:max(12px,env(safe-area-inset-top));padding-bottom:max(12px,env(safe-area-inset-bottom));background:#f0dcb0;border-right:2px solid #d4b87a;z-index:10;transition:width .25s;width:62px;overflow:hidden}
- .sidebar.collapsed{width:38px}
- .sidebar .toggle{width:32px;height:32px;border-radius:50%;border:2px solid #c9a96e;background:#fdf3e0;color:#5c3d1a;font-size:14px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0}
- .sidebar .toggle:active{background:#e8c573}
- .sidebar .tool-btn{width:42px;height:42px;border-radius:10px;border:2px solid #c9a96e;background:#fdf3e0;color:#5c3d1a;font-size:10px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;flex-shrink:0;transition:all .12s}
- .sidebar .tool-btn:active{background:#e8c573;transform:scale(.92)}
- .sidebar .tool-btn.active{background:#e8c573;border-color:#b8943a}
- .sidebar .tool-btn .ico{font-size:17px;line-height:1}
- .sidebar .sep{width:28px;height:1px;background:#d4b87a;flex-shrink:0}
- .sidebar .size-label{font-size:9px;color:#8b6b3d;flex-shrink:0}
- .sidebar input[type=range]{writing-mode:vertical-lr;direction:rtl;width:30px;height:80px;accent-color:#c9a96e;flex-shrink:0}
- .sidebar input[type=color]{width:28px;height:28px;border:2px solid #c9a96e;border-radius:50%;cursor:pointer;padding:0;background:transparent;flex-shrink:0}
- .main{flex:1;display:flex;flex-direction:column;min-width:0}
- .top-bar{display:flex;align-items:center;gap:10px;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top));background:#f5e6c8}
- .top-bar h1{font-size:18px;color:#5c3d1a;white-space:nowrap}
- .top-bar input{flex:1;padding:9px 12px;border:2px solid #c9a96e;background:#fffef7;border-radius:10px;font-size:15px;color:#5c3d1a;outline:none;min-width:0}
- .top-bar input::placeholder{color:#c9a96e}
- .canvas-wrap{position:relative;flex:1;margin:0 12px 12px;background:#fffef7;border:3px solid #d4b87a;border-radius:14px;overflow:hidden;box-shadow:0 2px 14px rgba(139,100,43,.1)}
- ..grid-canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:0}
- canvas{display:block;width:100%;height:100%;touch-action:none;position:relative;z-index:1}
- </style>
- </head>
- <body>
- <div class="app">
- <div class="sidebar" id="sidebar">
- <button class="toggle" id="toggleBtn" title="收起/展开">☰</button>
- <button class="tool-btn active" id="penBtn" title="画笔"><span class="ico">✏️</span>笔</button>
- <button class="tool-btn" id="eraserBtn" title="橡皮"><span class="ico">🧹</span>擦</button>
- <button class="tool-btn" id="moveBtn" title="拖动"><span class="ico">✋</span>拖</button>
- <div class="sep"></div>
- <span class="size-label">粗细</span>
- <input type="range" id="sizeSlider" min="1" max="16" value="3">
- <div class="sep"></div>
- <input type="color" id="colorPicker" value="#3a2a0a" title="颜色">
- <div class="sep"></div>
- <button class="tool-btn" id="clearBtn" title="清空"><span class="ico">🗑️</span></button>
- <button class="tool-btn" id="saveBtn" title="保存"><span class="ico">💾</span></button>
- </div>
- <div class="main">
- <div class="top-bar">
- <h1>📝</h1>
- <input type="text" placeholder="笔记标题…" id="noteTitle">
- </div>
- <div class="canvas-wrap" id="canvasWrap">
- <canvas id="canvas"></canvas>
- <canvas class="grid-canvas" id="gridCanvas"></canvas>
- </div>
- </div>
- </div>
- <script>
- const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
- const gridCanvas=document.getElementById('gridCanvas'),gctx=gridCanvas.getContext('2d');
- const sidebar=document.getElementById('sidebar'),toggleBtn=document.getElementById('toggleBtn');
- const penBtn=document.getElementById('penBtn'),eraserBtn=document.getElementById('eraserBtn'),moveBtn=document.getElementById('moveBtn');
- const sizeSlider=document.getElementById('sizeSlider'),colorPicker=document.getElementById('colorPicker');
- const clearBtn=document.getElementById('clearBtn'),saveBtn=document.getElementById('saveBtn');
- const noteTitle=document.getElementById('noteTitle'),canvasWrap=document.getElementById('canvasWrap');
- let mode='pen',penSize=3,eraserSize=9,lineSize=3,drawing=false,collapsed=false;
- let lastX,lastY,offsetX=0,offsetY=0,scale=1;
- let pinchStartDist=0,pinchStartScale=1,pinchStartOX=0,pinchStartOY=0,pinchMidX=0,pinchMidY=0;
- let panStartX=0,panStartY=0,panOX=0,panOY=0;
- const GRID=38;
- let buffer=document.createElement('canvas'),bctx=buffer.getContext('2d');
- function setMode(m){if(m!==mode){cursorX=-100;cursorY=-100;lineSize=m==='pen'?penSize:eraserSize;sizeSlider.value=lineSize;}
- mode=m;
- [penBtn,eraserBtn,moveBtn].forEach(b=>b.classList.remove('active'));
- (m==='pen'?penBtn:m==='eraser'?eraserBtn:moveBtn).classList.add('active');
- }
- penBtn.onclick=()=>setMode('pen');
- eraserBtn.onclick=()=>setMode('eraser');
- moveBtn.onclick=()=>setMode('move');
- toggleBtn.onclick=()=>{collapsed=!collapsed;sidebar.classList.toggle('collapsed',collapsed)};
- sizeSlider.oninput=()=>{lineSize=parseInt(sizeSlider.value);if(mode==='eraser')redrawGrid();};
- function initSize(){
- const r=canvasWrap.getBoundingClientRect();
- const d=window.devicePixelRatio||1;
- canvas.width=r.width*d;canvas.height=r.height*d;
- gridCanvas.width=r.width*d;gridCanvas.height=r.height*d;
- gridCanvas.style.width=r.width+'px';gridCanvas.style.height=r.height+'px';
- buffer.width=canvas.width;buffer.height=canvas.height;
- ctx.setTransform(1,0,0,1,0,0);ctx.scale(d,d);
- ctx.lineCap='round';ctx.lineJoin='round';
- gctx.setTransform(1,0,0,1,0,0);gctx.scale(d,d);
- bctx.setTransform(1,0,0,1,0,0);bctx.scale(d,d);
- }
- requestAnimationFrame(()=>{initSize();redrawGrid();});
- window.addEventListener('resize',()=>{initSize();redrawAll()});
- function canvasPos(e){
- const r=canvas.getBoundingClientRect();
- return{x:(e.clientX-r.left-offsetX)/scale,y:(e.clientY-r.top-offsetY)/scale};
- }
- function drawGrid(){
- const r=canvasWrap.getBoundingClientRect();
- const d=window.devicePixelRatio||1;
- gctx.setTransform(1,0,0,1,0,0);
- gctx.clearRect(0,0,gridCanvas.width,gridCanvas.height);
- gctx.scale(d,d);
- gctx.save();
- gctx.translate(offsetX,offsetY);gctx.scale(scale,scale);
- gctx.strokeStyle='rgba(180,160,120,0.2)';gctx.lineWidth=0.5;
- gctx.beginPath();
- const sx=Math.floor(-offsetX/scale/GRID)*GRID,sy=Math.floor(-offsetY/scale/GRID)*GRID;
- const ex=Math.ceil((r.width-offsetX)/scale),ey=Math.ceil((r.height-offsetY)/scale);
- for(let x=sx;x<=ex;x+=GRID){gctx.moveTo(x,sy);gctx.lineTo(x,ey)}
- for(let y=sy;y<=ey;y+=GRID){gctx.moveTo(sx,y);gctx.lineTo(ex,y)}
- gctx.stroke();gctx.restore();
- }
- let cursorX=-100,cursorY=-100;
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>亡灵数学画板</title>
+<style>
+/* 浅色主题 —— 参照 MyScript Notes 官网：白纸质感、浅灰面板、深色图标 */
+:root{
+  --paper:#FFFFFF;      /* 纸面 */
+  --bg:#F5F5F7;         /* 应用背景 */
+  --panel:#FFFFFF;      /* 面板 */
+  --panel-alt:#F5F5F7;
+  --line:#E4E4E7;       /* 分隔线 */
+  --line-strong:#D4D4D8;
+  --text:#1D1B20;
+  --text-2:#6B6B72;
+  --text-3:#9A9AA2;
+  --accent:#6C4CF1;     /* MyScript Notes 的紫色强调色 */
+  --accent-soft:#EFEBFE;
+  --shadow:0 2px 12px rgba(0,0,0,.08);
+  --shadow-lg:0 8px 32px rgba(0,0,0,.14);
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
+  font-family:-apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+  -webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none}
+.app{height:100%;display:flex;flex-direction:row;overflow:hidden}
+
+/* ============ 启动屏 / 笔记库（全屏覆盖，参考官网） ============ */
+.screen{position:fixed;inset:0;z-index:900;background:var(--bg);display:none;
+  flex-direction:column;overflow:hidden}
+.screen.show{display:flex}
+.screen.hidden{display:none !important}
+
+/* 首次启动：整片空白，正中一个"新建笔记" */
+#launchScreen{align-items:center;justify-content:center;background:var(--paper)}
+#launchNewBtn{display:flex;flex-direction:column;align-items:center;gap:16px;
+  border:none;background:transparent;cursor:pointer;color:var(--text-2);
+  font-family:inherit;padding:28px 40px;border-radius:20px;transition:all .16s}
+#launchNewBtn:hover{background:var(--panel-alt);color:var(--text)}
+#launchNewBtn:active{transform:scale(.97)}
+#launchNewBtn .ring{width:96px;height:96px;border-radius:50%;background:var(--accent);
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 6px 24px rgba(108,76,241,.32);transition:transform .16s}
+#launchNewBtn:hover .ring{transform:scale(1.06)}
+#launchNewBtn .ring svg{width:44px;height:44px;stroke:#fff;fill:none;
+  stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#launchNewBtn .lbl{font-size:16px;font-weight:600}
+/* 启动屏底部署名 */
+#launchCredit{position:absolute;left:0;right:0;
+  bottom:calc(28px + env(safe-area-inset-bottom,0px));
+  text-align:center;font-size:12px;color:var(--text-3);
+  letter-spacing:.3px;pointer-events:none}
+
+/* 笔记库 */
+.lib-head{display:flex;align-items:center;gap:12px;flex-shrink:0;
+  height:calc(62px + env(safe-area-inset-top,0px));
+  padding:env(safe-area-inset-top,0px) calc(20px + env(safe-area-inset-right,0px)) 0 calc(20px + env(safe-area-inset-left,0px));
+  border-bottom:1px solid var(--line);background:var(--panel)}
+.lib-head h1{font-size:19px;font-weight:600;color:var(--text);flex:1;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-new{display:flex;align-items:center;gap:7px;border:none;background:var(--accent);
+  color:#fff;font-size:13.5px;font-weight:600;font-family:inherit;
+  padding:9px 16px;border-radius:10px;cursor:pointer;transition:background .12s;flex-shrink:0}
+.lib-new:hover{background:#5B3DE0}
+.lib-new:active{transform:scale(.97)}
+.lib-new svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.4;
+  stroke-linecap:round;stroke-linejoin:round}
+
+.lib-body{flex:1;overflow-y:auto;padding:20px;
+  padding-left:calc(20px + env(safe-area-inset-left,0px));
+  padding-right:calc(20px + env(safe-area-inset-right,0px))}
+.lib-body::-webkit-scrollbar{width:6px}
+.lib-body::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+
+/* 卡片：从左上角开始按行排列 */
+.lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
+  gap:16px;align-content:start}
+.lib-card{position:relative;background:var(--panel);border:1px solid var(--line);
+  border-radius:12px;overflow:hidden;cursor:pointer;transition:all .14s;
+  box-shadow:0 1px 3px rgba(0,0,0,.04);display:flex;flex-direction:column}
+.lib-card:hover{border-color:var(--accent);box-shadow:0 6px 20px rgba(108,76,241,.16);
+  transform:translateY(-2px)}
+.lib-card:active{transform:translateY(0)}
+.lib-thumb{height:120px;background:#FAFAFB;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:center;overflow:hidden}
+.lib-thumb canvas{display:block;max-width:100%;max-height:100%}
+.lib-thumb .ph{opacity:.22}
+.lib-thumb .ph svg{width:40px;height:40px;stroke:var(--text-3);fill:none;
+  stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.lib-meta{padding:10px 12px}
+.lib-meta .t{font-size:13.5px;font-weight:500;color:var(--text);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lib-meta .d{font-size:11.5px;color:var(--text-3);margin-top:3px}
+.lib-del{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:7px;
+  border:none;background:rgba(255,255,255,.92);color:var(--text-3);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;padding:0;
+  box-shadow:0 1px 4px rgba(0,0,0,.12);opacity:0;transition:all .12s}
+.lib-card:hover .lib-del{opacity:1}
+.lib-del:hover{color:#E53935;background:#fff}
+.lib-del svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;
+  stroke-linecap:round;stroke-linejoin:round}
+
+.lib-empty{display:none;flex-direction:column;align-items:center;justify-content:center;
+  height:100%;gap:14px;color:var(--text-3)}
+.lib-empty.show{display:flex}
+.lib-empty svg{width:52px;height:52px;stroke:var(--line-strong);fill:none;stroke-width:1.3}
+.lib-empty p{font-size:14px}
+
+/* ============ 笔记侧边栏（可收起） ============ */
+.notes-panel{width:272px;background:var(--panel);border-right:1px solid var(--line);
+  display:flex;flex-direction:column;flex-shrink:0;transition:width .22s ease;overflow:hidden;
+  padding-left:env(safe-area-inset-left,0px)}
+.notes-panel.collapsed{width:0;border-right:none}
+.np-head{display:flex;align-items:center;justify-content:space-between;padding:14px 14px 10px;flex-shrink:0}
+.np-head h2{font-size:17px;font-weight:600;color:var(--text)}
+.np-actions{display:flex;gap:6px}
+.icon-btn{width:32px;height:32px;border-radius:8px;border:none;background:transparent;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--text-2);transition:all .12s}
+.icon-btn:hover{background:var(--panel-alt);color:var(--text)}
+.icon-btn:active{transform:scale(.94)}
+.icon-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.icon-btn.primary{background:var(--accent);color:#fff}
+.icon-btn.primary:hover{background:#5B3DE0}
+
+.np-search{margin:0 14px 10px;padding:8px 12px;background:var(--panel-alt);border-radius:9px;
+  display:flex;align-items:center;gap:8px;flex-shrink:0}
+.np-search svg{width:16px;height:16px;stroke:var(--text-3);fill:none;stroke-width:2;flex-shrink:0}
+.np-search input{flex:1;border:none;background:transparent;outline:none;font-size:13px;color:var(--text);min-width:0}
+.np-search input::placeholder{color:var(--text-3)}
+
+.np-list{flex:1;overflow-y:auto;padding:0 10px 14px}
+.np-list::-webkit-scrollbar{width:5px}
+.np-list::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.np-group{margin-bottom:6px}
+.np-group-head{display:flex;align-items:center;gap:6px;padding:8px 6px;font-size:12px;
+  color:var(--text-3);font-weight:500;cursor:pointer;border-radius:7px}
+.np-group-head:hover{background:var(--panel-alt)}
+.np-group-head svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2.2;transition:transform .18s}
+.np-group.open .np-group-head svg{transform:rotate(90deg)}
+.np-group-body{display:none}
+.np-group.open .np-group-body{display:block}
+
+.note-item{display:flex;align-items:center;gap:10px;padding:10px;border-radius:10px;cursor:pointer;
+  transition:background .12s;margin-bottom:2px}
+.note-item:hover{background:var(--panel-alt)}
+.note-item.active{background:var(--accent-soft)}
+.note-item .ni{width:34px;height:34px;border-radius:9px;background:var(--panel-alt);
+  display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.note-item.active .ni{background:#fff}
+.note-item .ni svg{width:17px;height:17px;stroke:var(--text-2);fill:none;stroke-width:1.8}
+.note-item.active .ni svg{stroke:var(--accent)}
+.note-item .nt{flex:1;min-width:0}
+.note-item .tt{font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.note-item .inf{font-size:11px;color:var(--text-3);margin-top:2px}
+/* 删除按钮：平板上没有 hover，所以常显但半透明 */
+.note-del{width:26px;height:26px;border-radius:6px;border:none;background:transparent;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;
+  opacity:.35;transition:all .12s;padding:0;color:var(--text-3)}
+.note-item:hover .note-del,.note-item.active .note-del{opacity:1}
+.note-del:active{background:#FEE;color:#E53935}
+.note-del svg{width:14px;height:14px;stroke:currentColor;fill:none;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.note-item .nt{min-width:0;flex:1}
+
+/* 空状态 */
+.np-empty{display:none;flex-direction:column;align-items:center;justify-content:center;
+  padding:40px 20px;text-align:center;flex:1}
+.np-empty.show{display:flex}
+.np-empty svg{width:44px;height:44px;stroke:var(--line-strong);fill:none;
+  stroke-width:1.4;margin-bottom:14px}
+.np-empty p{font-size:13px;color:var(--text-3);margin-bottom:16px}
+.np-empty button{padding:9px 20px;border-radius:9px;border:none;background:var(--accent);
+  color:#fff;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;
+  transition:background .12s}
+.np-empty button:hover{background:#5B3DE0}
+
+/* ============ 主区 ============ */
+.main{flex:1;display:flex;flex-direction:column;min-width:0}
+
+/* 顶部导航栏 */
+.topbar{height:calc(52px + env(safe-area-inset-top,0px));background:var(--panel);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;
+  padding:env(safe-area-inset-top,0px) calc(12px + env(safe-area-inset-right,0px)) 0 calc(12px + env(safe-area-inset-left,0px));
+  flex-shrink:0;position:relative;z-index:45}
+.note-title{flex:1;border:none;background:transparent;outline:none;font-size:15px;
+  font-weight:600;color:var(--text);min-width:0;padding:6px 8px;border-radius:7px}
+.note-title:focus{background:var(--panel-alt)}
+.topbar .icon-btn.dim{opacity:.3;pointer-events:none}
+
+/* 工具栏 —— 官网顺序：键盘 笔 荧光笔 橡皮 套索 | 颜色 */
+.toolbar{height:52px;background:var(--panel);border-bottom:1px solid var(--line);
+  display:flex;align-items:center;gap:2px;padding:0 10px;flex-shrink:0;position:relative;z-index:40}
+.tool{width:40px;height:40px;border-radius:9px;border:none;background:transparent;color:var(--text-2);
+  display:flex;align-items:center;justify-content:center;cursor:pointer;transition:all .12s;
+  flex-shrink:0;position:relative}
+.tool:hover{background:var(--panel-alt);color:var(--text)}
+.tool:active{transform:scale(.94)}
+.tool.active{background:var(--accent-soft);color:var(--accent)}
+.tool svg{width:21px;height:21px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tool.dim{opacity:.3;pointer-events:none}
+/* 有二级面板的工具：右下角一个小点提示可展开 */
+.tool.has-sub::after{content:'';position:absolute;right:6px;bottom:6px;width:4px;height:4px;
+  border-radius:50%;background:currentColor;opacity:.45}
+.tool.active.has-sub::after{opacity:.8}
+.tb-sep{width:1px;height:26px;background:var(--line);margin:0 6px;flex-shrink:0}
+.tb-spacer{flex:1}
+
+/* 颜色按钮：显示当前色 */
+.color-tool{width:40px;height:40px;border-radius:9px;border:none;background:transparent;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0;transition:all .12s}
+.color-tool:hover{background:var(--panel-alt)}
+.color-tool .swatch{width:22px;height:22px;border-radius:50%;border:2px solid #fff;
+  box-shadow:0 0 0 1.5px var(--line-strong)}
+
+/* ============ 二级面板（点第二次工具展开） ============ */
+.subpanel{position:absolute;top:calc(100% + 6px);left:0;background:var(--panel);
+  border:1px solid var(--line);border-radius:13px;padding:13px;box-shadow:var(--shadow-lg);
+  z-index:200;display:none;min-width:200px}
+.subpanel.show{display:block}
+.subpanel h4{font-size:11px;font-weight:600;color:var(--text-3);text-transform:uppercase;
+  letter-spacing:.4px;margin-bottom:10px}
+.sub-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.sub-row:last-child{margin-bottom:0}
+.sub-row label{font-size:12px;color:var(--text-2);white-space:nowrap;min-width:42px}
+.sub-row input[type=range]{flex:1;accent-color:var(--accent);height:4px}
+.sub-val{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+  padding:2px 8px;border-radius:6px;min-width:30px;text-align:center}
+
+/* 色板 */
+.swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:12px}
+.swatch-btn{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;
+  transition:all .12s;padding:0}
+.swatch-btn:hover{transform:scale(1.1)}
+.swatch-btn.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.swatch-btn[data-color="#FFFFFF"]{border-color:var(--line-strong)}
+.swatch-btn[data-color="#FFFFFF"].sel{border-color:var(--accent)}
+.picker-row{display:flex;align-items:center;gap:9px;padding-top:10px;border-top:1px solid var(--line)}
+.picker-row span{font-size:12px;color:var(--text-2)}
+input[type=color]{width:40px;height:28px;border:1px solid var(--line-strong);border-radius:7px;
+  cursor:pointer;background:transparent;padding:0}
+
+/* 笔刷/橡皮类型选择 */
+.type-list{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.type-opt{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;
+  border:1.5px solid var(--line);background:var(--panel);cursor:pointer;font-size:13px;
+  color:var(--text-2);transition:all .12s;text-align:left}
+.type-opt:hover{border-color:var(--line-strong)}
+.type-opt.sel{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:500}
+.type-opt svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.8;flex-shrink:0}
+.type-opt .dsc{font-size:11px;color:var(--text-3);font-weight:400;margin-top:1px}
+.type-opt.sel .dsc{color:var(--accent);opacity:.75}
+
+/* 粗细预设 */
+.presets{display:flex;gap:7px;margin-top:10px}
+.presets button{flex:1;height:34px;border-radius:8px;border:1.5px solid var(--line);
+  background:var(--panel);color:var(--text-2);cursor:pointer;font-size:12px;transition:all .12s}
+.presets button:hover{border-color:var(--line-strong)}
+.presets button.sel{border-color:var(--accent);background:var(--accent-soft);color:var(--accent);font-weight:600}
+
+/* ============ 画布 ============ */
+.canvas-area{flex:1;position:relative;overflow:hidden;background:var(--bg);display:flex;
+  align-items:center;justify-content:center;
+  padding:14px calc(14px + env(safe-area-inset-right,0px)) calc(14px + env(safe-area-inset-bottom,0px)) 14px}
+.canvas-wrap{position:relative;width:100%;height:100%;background:var(--paper);
+  border-radius:10px;overflow:hidden;box-shadow:var(--shadow)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+/* 层级：图片(z=0) < 网格(z=1) < 画笔(z=2) < 文字/公式(z=3)
+   这样画笔可以压在图片上做标注，文字和公式又盖在画笔上面 */
+.img-layer{position:absolute;top:0;left:0;width:100%;height:100%;z-index:0;
+  pointer-events:none;overflow:hidden}
+/* 选中图片时把整层提到画布之上：否则 z=2 的画布会吃掉全部点击，
+   图片拖不动、双击不到、四角手柄也拖不了。层本身仍 pointer-events:none，
+   只有 .obj 自身接收事件，所以在别处照常书写。*/
+.grid-canvas{position:absolute;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:1}
+#canvas{position:absolute;top:0;left:0;z-index:2}
+
+/* ============ 画布上的对象层（文字 / 图片） ============ */
+/* 对象层本身不拦截事件（让点击穿透到画布），只有对象和编辑态才接收 */
+.obj-layer{position:absolute;top:0;left:0;width:100%;height:100%;z-index:3;
+  pointer-events:none;overflow:hidden}
+.obj-layer.editing{pointer-events:auto;cursor:crosshair}
+/* touch-action:none 是平板能拖动的关键：
+   否则触摸会被浏览器识别为滚动/缩放手势，pointermove 中途被 cancel。*/
+.obj{position:absolute;pointer-events:auto;touch-action:none;
+  -webkit-user-drag:none;-webkit-touch-callout:none}
+
+/* 文本框：外层负责选中/手柄，内层负责编辑内容，互不干扰 */
+/* width 由 JS 按世界坐标控制；默认自适应内容，避免缩小时被挤成竖排 */
+.text-obj{width:max-content;min-width:60px;max-width:400px;padding:4px 6px;font-size:18px;
+  line-height:1.45;color:#1D1B20;background:transparent;border:1px dashed transparent;
+  border-radius:4px;cursor:move;font-family:inherit}
+.text-obj:hover{border-color:var(--line-strong)}
+.text-obj.selected{border:1px dashed var(--accent);background:rgba(108,76,241,.03)}
+.text-obj.editing{cursor:text;border-color:var(--accent);
+  background:rgba(108,76,241,.04);box-shadow:0 0 0 2px var(--accent-soft)}
+.text-obj .txt-inner{min-height:1.45em;outline:none;cursor:inherit;
+  white-space:pre-wrap;word-break:break-word;overflow-wrap:anywhere}
+.text-obj .txt-inner:empty::before{content:'输入文字…';color:var(--text-3)}
+/* 编辑中：隐藏缩放手柄和删除按钮，避免干扰输入 */
+.text-obj.editing .obj-handle,
+.text-obj.editing .obj-del{display:none !important}
+
+/* 图片对象：放在画笔层下方，这样可以用画笔在上面标注 */
+.img-obj{cursor:move;user-select:none;-webkit-user-drag:none;z-index:-1}
+.img-layer.raised{z-index:3}
+.img-obj img{display:block;max-width:100%;pointer-events:none;border-radius:3px;
+  image-rendering:-webkit-optimize-contrast;
+  -ms-interpolation-mode:bicubic}
+.img-obj.selected::after{content:'';position:absolute;inset:-3px;border:2px solid var(--accent);
+  border-radius:5px;pointer-events:none}
+/* 缩放手柄 */
+.obj-handle{position:absolute;width:14px;height:14px;border-radius:50%;background:#fff;
+  border:2px solid var(--accent);display:none;z-index:5;touch-action:none}
+.obj.selected .obj-handle{display:block}
+.obj-handle.br{right:-7px;bottom:-7px;cursor:nwse-resize}
+.obj-handle.tr{right:-7px;top:-7px;cursor:nesw-resize}
+.obj-handle.bl{left:-7px;bottom:-7px;cursor:nesw-resize}
+.obj-handle.tl{left:-7px;top:-7px;cursor:nwse-resize}
+/* 四边中点手柄（只给图片挂）：单方向拉伸宽或高 */
+.obj-handle.t{left:50%;top:-7px;margin-left:-7px;cursor:ns-resize}
+.obj-handle.b{left:50%;bottom:-7px;margin-left:-7px;cursor:ns-resize}
+.obj-handle.l{top:50%;left:-7px;margin-top:-7px;cursor:ew-resize}
+.obj-handle.r{top:50%;right:-7px;margin-top:-7px;cursor:ew-resize}
+/* 删除按钮 */
+.obj-del{position:absolute;right:-14px;top:-14px;width:28px;height:28px;border-radius:50%;
+  background:#E53935;border:2px solid #fff;color:#fff;display:none;align-items:center;
+  justify-content:center;cursor:pointer;z-index:6;padding:0;font-size:18px;font-weight:700;
+  box-shadow:0 2px 8px rgba(0,0,0,.32);line-height:1;transition:transform .12s}
+.obj-del:hover{transform:scale(1.14)}
+.obj.selected .obj-del{display:flex}
+/* 求导按钮：选中函数标签/图像时出现在删除键左侧 */
+.obj-deriv{position:absolute;right:20px;top:-14px;height:28px;padding:0 11px;border-radius:14px;
+  background:var(--accent);border:2px solid #fff;color:#fff;display:none;align-items:center;
+  justify-content:center;cursor:pointer;z-index:6;font-size:15px;font-weight:700;
+  box-shadow:0 2px 8px rgba(0,0,0,.32);line-height:1;transition:transform .12s;white-space:nowrap}
+.obj-deriv:hover{transform:scale(1.08)}
+.obj.selected .obj-deriv{display:flex}
+.text-obj.editing .obj-deriv,.math-obj.editing .obj-deriv{display:none!important}
+
+/* ============ 顶部插入菜单 ============ */
+.insert-menu{position:absolute;top:calc(100% + 6px);right:0;background:var(--panel);
+  border:1px solid var(--line);border-radius:12px;padding:6px;box-shadow:var(--shadow-lg);
+  z-index:300;display:none;min-width:170px}
+.insert-menu.show{display:block}
+.insert-menu button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;
+  border:none;background:transparent;border-radius:8px;cursor:pointer;font-size:13px;
+  color:var(--text);text-align:left;transition:background .12s;font-family:inherit}
+.insert-menu button:hover{background:var(--panel-alt)}
+.insert-menu button svg{width:17px;height:17px;stroke:var(--text-2);fill:none;
+  stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+/* ============ 数学公式与函数图像 ============ */
+/* 公式对象 */
+.math-obj{cursor:move;background:transparent;border:1px dashed transparent;border-radius:4px;
+  padding:6px 8px;min-width:80px;min-height:1.6em;display:flex;align-items:center}
+.math-obj:hover{border-color:var(--line-strong)}
+.math-obj.selected{border-color:var(--accent);background:rgba(108,76,241,.03)}
+.math-obj math-field{font-size:1.05em;background:transparent !important;border:none !important;
+  outline:none !important;box-shadow:none !important;--caret-color:var(--accent);
+  pointer-events:none;min-width:60px;
+  --contains-highlight-background-color:transparent;
+  --highlight-text-color:inherit}
+.math-obj.editing{border-color:var(--accent);background:rgba(108,76,241,.04)}
+.math-obj.editing math-field{pointer-events:auto}
+.math-obj.editing .obj-handle,.math-obj.editing .obj-del{display:none!important}
+
+/* 图像对象（函数曲线） */
+.plot-obj{cursor:move;background:#fff;border:1px solid var(--line);border-radius:6px}
+/* 容器不能 overflow:hidden —— 删除叉号(right:-14px,top:-14px)和求导按钮(top:-14px)
+   都定位在容器外，裁掉就"叉号不完整"。圆角改由 canvas 自己裁。 */
+.plot-obj.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.plot-obj canvas{display:block;width:100%;height:100%;touch-action:none;border-radius:5px}
+
+/* 公式编辑面板（从工具栏弹出） */
+.math-panel{position:absolute;top:calc(100% + 6px);background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;padding:14px;box-shadow:var(--shadow-lg);
+  z-index:300;display:none;width:420px}
+.math-panel.show{display:block}
+/* 点画布位置弹出的面板：按视口定位，避免被 .toolbar 的坐标系带到屏幕外 */
+.math-panel.at-point{position:fixed;top:auto}
+.math-panel .panel-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.math-panel h4{font-size:11px;font-weight:600;color:var(--text-3);letter-spacing:.4px;
+  text-transform:uppercase;margin:0}
+/* 文字/公式切换标签 */
+.type-tabs{display:flex;background:var(--panel-alt);border-radius:8px;padding:2px;gap:2px}
+.type-tab{border:none;background:transparent;color:var(--text-3);font-size:11.5px;
+  padding:4px 12px;border-radius:6px;cursor:pointer;transition:all .14s;font-family:inherit}
+.type-tab:hover{color:var(--text-2)}
+.type-tab.active{background:var(--panel);color:var(--accent);font-weight:600;
+  box-shadow:0 1px 3px rgba(0,0,0,.08)}
+/* 输入框 + 键盘按钮同一行 */
+.math-input-row{display:flex;align-items:stretch;gap:8px;margin-bottom:12px}
+.math-input-row .math-input-wrap{flex:1;margin-bottom:0;min-width:0}
+#mathKbdBtn{width:48px;flex-shrink:0;border:1.5px solid var(--line);border-radius:10px;
+  background:var(--panel);color:var(--text-2);cursor:pointer;display:flex;
+  align-items:center;justify-content:center;transition:all .12s}
+#mathKbdBtn:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+#mathKbdBtn.active{background:var(--accent);border-color:var(--accent);color:#fff}
+#mathKbdBtn svg{width:20px;height:20px;stroke:currentColor;fill:none;
+  stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.math-input-wrap{border:none;border-radius:10px;padding:10px 12px;
+  background:#fff;margin-bottom:12px;min-height:56px;overflow-x:auto}
+.math-input-wrap:focus-within{box-shadow:0 0 0 2px var(--accent-soft)}
+/* 隐藏 math-field 自己的编辑工具栏（不是键盘布局切换栏） */
+.ML__edit-toolbar{display:none !important}
+
+/* 文字模式的普通输入框 */
+.text-mode-input{width:100%;min-height:56px;border:none;outline:none;resize:none;
+  font-size:15px;line-height:1.6;color:#1D1B20;background:transparent;
+  font-family:inherit;padding:0;overflow-y:auto}
+.text-mode-input::placeholder{color:var(--text-3)}
+
+/* MathLive 桥梁：默认隐藏，只有数学模式才顶替 textarea 显示 */
+#mathInput{position:absolute;width:1px;height:1px;opacity:0;
+  pointer-events:none;overflow:hidden;left:-9999px}
+/* 数学模式：显示 math-field（渲染成真正的公式），textarea 让位 */
+.math-input-wrap.show-math .text-mode-input{display:none}
+.math-input-wrap.show-math #mathInput{position:static;width:100%;height:auto;
+  opacity:1;pointer-events:auto;overflow:visible;left:auto;
+  min-height:44px;display:block}
+
+.math-input-wrap math-field{width:100%;font-size:1.4em;background:transparent !important;
+  border:none !important;outline:none !important;
+  --caret-color:var(--accent);
+  --selection-background-color:var(--accent-soft);
+  --hl-color:var(--accent);
+  --contains-highlight-background-color:transparent;
+  --text-font-family:inherit;
+  box-shadow:none !important}
+/* 输入框下方：颜色选择 */
+.input-color-row{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.icr-label{font-size:11.5px;color:var(--text-3);flex-shrink:0}
+.icr-swatches{display:flex;gap:7px;flex:1;flex-wrap:wrap}
+.icr-swatch{width:24px;height:24px;border-radius:50%;border:2px solid transparent;
+  cursor:pointer;transition:all .12s;padding:0;flex-shrink:0}
+.icr-swatch:hover{transform:scale(1.12)}
+.icr-swatch.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.icr-swatch[data-color="#FFFFFF"]{border-color:var(--line-strong)}
+#inputColorPicker{width:32px;height:26px;border:1px solid var(--line-strong);
+  border-radius:7px;cursor:pointer;background:transparent;padding:0;flex-shrink:0}
+
+.math-hint{font-size:11px;color:var(--text-3);margin-bottom:12px;line-height:1.6}
+.math-actions{display:flex;gap:8px;flex-wrap:wrap}
+.math-actions button{flex:1;min-width:88px;height:38px;border-radius:9px;cursor:pointer;
+  font-size:13px;transition:all .12s;border:1.5px solid var(--line);background:var(--panel);
+  color:var(--text-2);display:flex;align-items:center;justify-content:center;gap:6px}
+.math-actions button:hover{border-color:var(--line-strong);color:var(--text)}
+.math-actions button.primary{background:var(--accent);border-color:var(--accent);
+  color:#fff;font-weight:600}
+.math-actions button.primary:hover{background:#5B3DE0}
+.math-actions button svg{width:16px;height:16px;stroke:currentColor;fill:none;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.math-result{margin-top:12px;padding-top:12px;border-top:1px solid var(--line);
+  font-size:13px;color:var(--text);display:none}
+.math-result.show{display:block}
+.math-result .res-row{display:flex;align-items:center;gap:8px;margin-bottom:6px;font-size:13px}
+.math-result .res-label{color:var(--text-3);font-size:12px;min-width:44px}
+.math-result math-field{font-size:1.15em;background:transparent;pointer-events:none}
+.math-result .err{color:#E53935;font-size:12px}
+
+/* 收起的侧边栏把手 */
+.panel-toggle{position:absolute;left:0;top:50%;transform:translateY(-50%);z-index:60;
+  width:14px;height:52px;border:none;background:var(--panel);border:1px solid var(--line);
+  border-left:none;border-radius:0 8px 8px 0;cursor:pointer;display:flex;align-items:center;
+  justify-content:center;color:var(--text-3);box-shadow:2px 0 6px rgba(0,0,0,.06);padding:0}
+.panel-toggle svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2.4}
+</style>
+<link rel="stylesheet" href="vendor/mathlive/mathlive-static.css">
+<script src="vendor/mathlive/mathlive.min.js"></script>
+<script src="vendor/math.js"></script>
+</head>
+<body>
+
+<!-- ============ 首次启动：整片空白，正中一个"新建笔记" ============ -->
+<div class="screen" id="launchScreen">
+  <button id="launchNewBtn">
+    <span class="ring">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+    </span>
+    <span class="lbl">新建笔记</span>
+  </button>
+  <div id="launchCredit">开发人：亡灵</div>
+</div>
+
+<!-- ============ 笔记库：卡片从左上角排开 ============ -->
+<div class="screen" id="libScreen">
+  <div class="lib-head">
+    <h1>我的笔记</h1>
+    <button class="lib-new" id="libNewBtn">
+      <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      新建
+    </button>
+  </div>
+  <div class="lib-body">
+    <div class="lib-grid" id="libGrid"></div>
+    <div class="lib-empty" id="libEmpty">
+      <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+      <p>还没有笔记，点右上角「新建」开始</p>
+    </div>
+  </div>
+</div>
+
+<div class="app">
+
+  <!-- ========== 笔记侧边栏 ========== -->
+  <aside class="notes-panel" id="notesPanel">
+    <div class="np-head">
+      <h2>笔记</h2>
+      <div class="np-actions">
+        <button class="icon-btn primary" id="newNoteBtn" title="新建笔记">
+          <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+        </button>
+        <button class="icon-btn" id="collapseBtn" title="收起侧边栏">
+          <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="np-search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input type="text" id="searchInput" placeholder="搜索笔记...">
+    </div>
+    <div class="np-list">
+      <div class="np-group open">
+        <div class="np-group-head">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+          <span id="noteGroupTitle">我的笔记</span>
+        </div>
+        <div class="np-group-body" id="noteList"></div>
+      </div>
+      <div class="np-group">
+        <div class="np-group-head">
+          <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+          文件夹
+        </div>
+        <div class="np-group-body"></div>
+      </div>
+
+      <!-- 空状态：一条笔记都没有时显示 -->
+      <div class="np-empty" id="noteEmpty">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+        <p>还没有笔记</p>
+        <button id="firstNoteBtn">创建第一篇笔记</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ========== 主区 ========== -->
+  <div class="main">
+    <div class="topbar">
+      <button class="icon-btn" id="expandBtn" title="展开侧边栏" style="display:none">
+        <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"/></svg>
+      </button>
+      <button class="icon-btn" id="backToLibBtn" title="笔记库">
+        <svg viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
+      </button>
+      <input class="note-title" id="noteTitle" value="未命名笔记" placeholder="笔记标题">
+      <button class="icon-btn" id="undoBtn" title="撤销">
+        <svg viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+      </button>
+      <button class="icon-btn" id="redoBtn" title="重做">
+        <svg viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+      </button>
+      <button class="icon-btn" id="searchNoteBtn" title="搜索">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+      <button class="icon-btn" id="saveBtn" title="保存为 PNG">
+        <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      </button>
+      <button class="icon-btn" id="addBtn" title="插入" style="position:relative">
+        <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      </button>
+      <!-- 插入菜单：文字 / 图片 / 公式 -->
+      <div class="insert-menu" id="insertMenu">
+        <button id="insertTextBtn">
+          <svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+          插入文字
+        </button>
+        <button id="insertImageBtn">
+          <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+          插入图片
+        </button>
+      </div>
+      <button class="icon-btn" id="moreBtn" title="更多">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
+      </button>
+
+    </div>
+
+    <!-- 工具栏：官网顺序 -->
+    <div class="toolbar" id="toolbar">
+      <button class="tool" id="textTool" title="插入文字 / 公式">
+        <svg viewBox="0 0 24 24"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+      </button>
+      <button class="tool" id="imageTool" title="插入图片">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+      </button>
+      <button class="tool active has-sub" id="penTool" title="笔（再点一次调节笔刷/粗细）">
+        <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+      </button>
+      <button class="tool has-sub" id="highlighterTool" title="荧光笔（再点一次调节）">
+        <svg viewBox="0 0 24 24"><path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/></svg>
+      </button>
+      <button class="tool has-sub" id="eraserTool" title="橡皮（再点一次调节类型/粗细）">
+        <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
+      </button>
+      <button class="tool" id="lassoTool" title="套索选择">
+        <svg viewBox="0 0 24 24"><path d="M4.02 12a8 8 0 1 1 16 0c0 4.42-3.58 8-8 8"/><circle cx="4" cy="20" r="1.5"/></svg>
+      </button>
+      <div class="tb-sep"></div>
+
+      <!-- 统一输入面板：文字 / 公式自动识别，可手动切换 -->
+      <div class="math-panel" id="mathPanel">
+        <div class="panel-head">
+          <h4>插入内容</h4>
+          <!-- 类型切换标签 -->
+          <div class="type-tabs" id="typeTabs">
+            <button class="type-tab active" data-type="text">文字</button>
+            <button class="type-tab" data-type="math">公式</button>
+          </div>
+        </div>
+        <div class="math-input-row">
+          <div class="math-input-wrap">
+            <!-- 唯一的输入框：普通 textarea，用系统输入法 -->
+            <textarea id="textInput" class="text-mode-input" rows="1"
+                      placeholder="输入文字或公式…"></textarea>
+            <!-- MathLive 桥梁：不可见，只用来驱动数学键盘 -->
+            <math-field id="mathInput" virtual-keyboard-mode="manual"
+                        math-virtual-keyboard-policy="manual"
+                        inputmode="none" aria-hidden="true"></math-field>
+          </div>
+          <button id="mathKbdBtn" title="数学键盘" style="display:none">
+            <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="10"/><line x1="10" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="14" y2="10"/><line x1="18" y1="10" x2="18" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
+          </button>
+        </div>
+        <!-- 颜色选择：作用于即将插入的文字 -->
+        <div class="input-color-row">
+          <span class="icr-label">颜色</span>
+          <div class="icr-swatches" id="inputSwatches">
+            <button class="icr-swatch sel" style="background:#1D1B20" data-color="#1D1B20" title="黑"></button>
+            <button class="icr-swatch" style="background:#5B5B63" data-color="#5B5B63" title="灰"></button>
+            <button class="icr-swatch" style="background:#E53935" data-color="#E53935" title="红"></button>
+            <button class="icr-swatch" style="background:#FB8C00" data-color="#FB8C00" title="橙"></button>
+            <button class="icr-swatch" style="background:#43A047" data-color="#43A047" title="绿"></button>
+            <button class="icr-swatch" style="background:#1E88E5" data-color="#1E88E5" title="蓝"></button>
+            <button class="icr-swatch" style="background:#6C4CF1" data-color="#6C4CF1" title="紫"></button>
+            <button class="icr-swatch" style="background:#D81B60" data-color="#D81B60" title="粉"></button>
+          </div>
+          <input type="color" id="inputColorPicker" value="#1D1B20" title="自定义颜色">
+        </div>
+        <div class="math-hint" id="mathHint">
+          自动识别：输入 <code>x^2</code> 会变成公式。
+        </div>
+        <div class="math-actions">
+          <button id="mathSolveBtn">
+            <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            求解
+          </button>
+          <button id="mathPlotBtn">
+            <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15c2-8 5 2 7-4s3-4 5-2"/></svg>
+            画图
+          </button>
+          <button id="mathInsertBtn" class="primary">
+            <svg viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            插入
+          </button>
+        </div>
+        <div class="math-result" id="mathResult"></div>
+      </div>
+      <button class="color-tool" id="colorTool" title="颜色" style="position:relative">
+        <span class="swatch" id="colorSwatch" style="background:#1D1B20"></span>
+      </button>
+      <div class="tb-spacer"></div>
+      <button class="tool" id="clearTool" title="清空画布">
+        <svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+      </button>
+
+      <!-- 笔的二级面板 -->
+      <div class="subpanel" id="penPanel">
+        <h4>笔刷</h4>
+        <div class="type-list">
+          <button class="type-opt sel" data-brush="ballpoint">
+            <svg viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/></svg>
+            <span>圆珠笔<div class="dsc">粗细均匀</div></span>
+          </button>
+          <button class="type-opt" data-brush="fountain">
+            <svg viewBox="0 0 24 24"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>
+            <span>钢笔<div class="dsc">随压力变化，有笔锋</div></span>
+          </button>
+          <button class="type-opt" data-brush="marker">
+            <svg viewBox="0 0 24 24"><path d="M15 3l6 6-9 9-6-6z"/><path d="M9 12H3v9h9v-6"/></svg>
+            <span>马克笔<div class="dsc">半透明，叠加显色</div></span>
+          </button>
+        </div>
+        <h4>粗细</h4>
+        <div class="sub-row">
+          <label>线宽</label>
+          <input type="range" id="penSize" min="1" max="20" value="3">
+          <span class="sub-val" id="penSizeVal">3</span>
+        </div>
+        <div class="presets" id="penPresets">
+          <button data-size="2">细</button>
+          <button data-size="4" class="sel">中</button>
+          <button data-size="8">粗</button>
+        </div>
+      </div>
+
+      <!-- 荧光笔二级面板 -->
+      <div class="subpanel" id="highlighterPanel">
+        <h4>荧光笔</h4>
+        <div class="type-list">
+          <button class="type-opt sel" data-hl="thin">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="12" x2="20" y2="12"/></svg>
+            <span>细<div class="dsc">划重点用</div></span>
+          </button>
+          <button class="type-opt" data-hl="thick">
+            <svg viewBox="0 0 24 24"><line x1="4" y1="12" x2="20" y2="12" stroke-width="6"/></svg>
+            <span>粗<div class="dsc">大面积标注</div></span>
+          </button>
+        </div>
+        <h4>粗细</h4>
+        <div class="sub-row">
+          <label>线宽</label>
+          <input type="range" id="hlSize" min="8" max="40" value="16">
+          <span class="sub-val" id="hlSizeVal">16</span>
+        </div>
+      </div>
+
+      <!-- 橡皮二级面板 -->
+      <div class="subpanel" id="eraserPanel">
+        <h4>橡皮类型</h4>
+        <div class="type-list">
+          <button class="type-opt sel" data-erase="stroke">
+            <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/></svg>
+            <span>整笔擦除<div class="dsc">一笔一笔擦掉</div></span>
+          </button>
+          <button class="type-opt" data-erase="precise">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>精确擦除<div class="dsc">只擦划过的部分</div></span>
+          </button>
+        </div>
+        <h4>粗细</h4>
+        <div class="sub-row">
+          <label>大小</label>
+          <input type="range" id="eraserSize" min="4" max="60" value="18">
+          <span class="sub-val" id="eraserSizeVal">18</span>
+        </div>
+      </div>
+
+      <!-- 颜色二级面板 -->
+      <div class="subpanel" id="colorPanel" style="left:auto">
+        <h4>颜色</h4>
+        <div class="swatches" id="swatches">
+          <button class="swatch-btn sel" style="background:#1D1B20" data-color="#1D1B20"></button>
+          <button class="swatch-btn" style="background:#5B5B63" data-color="#5B5B63"></button>
+          <button class="swatch-btn" style="background:#E53935" data-color="#E53935"></button>
+          <button class="swatch-btn" style="background:#FB8C00" data-color="#FB8C00"></button>
+          <button class="swatch-btn" style="background:#FDD835" data-color="#FDD835"></button>
+          <button class="swatch-btn" style="background:#43A047" data-color="#43A047"></button>
+          <button class="swatch-btn" style="background:#1E88E5" data-color="#1E88E5"></button>
+          <button class="swatch-btn" style="background:#6C4CF1" data-color="#6C4CF1"></button>
+          <button class="swatch-btn" style="background:#D81B60" data-color="#D81B60"></button>
+          <button class="swatch-btn" style="background:#FFFFFF" data-color="#FFFFFF"></button>
+        </div>
+        <div class="picker-row">
+          <span>自定义</span>
+          <input type="color" id="colorPicker" value="#1D1B20">
+        </div>
+      </div>
+    </div>
+
+    <div class="canvas-area">
+      <div class="canvas-wrap" id="canvasWrap">
+        <!-- 图片层（在画笔下方，可用画笔在上面标注） -->
+        <div class="img-layer" id="imgLayer"></div>
+        <canvas class="grid-canvas" id="gridCanvas"></canvas>
+        <canvas id="canvas"></canvas>
+        <!-- 文字 / 公式对象层（在画笔上方） -->
+        <div class="obj-layer" id="objLayer"></div>
+        <input type="file" id="imageFile" accept="image/*" style="display:none">
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+// ============ 元素引用 ============
+const canvas=document.getElementById('canvas'),ctx=canvas.getContext('2d');
+const gridCanvas=document.getElementById('gridCanvas'),gctx=gridCanvas.getContext('2d');
+const canvasWrap=document.getElementById('canvasWrap');
+const toolbar=document.getElementById('toolbar');
+const notesPanel=document.getElementById('notesPanel');
+const noteTitle=document.getElementById('noteTitle');
+const colorPicker=document.getElementById('colorPicker');
+const colorSwatch=document.getElementById('colorSwatch');
+const undoBtn=document.getElementById('undoBtn'),redoBtn=document.getElementById('redoBtn');
+
+const penSizeInput=document.getElementById('penSize'),penSizeVal=document.getElementById('penSizeVal');
+const hlSizeInput=document.getElementById('hlSize'),hlSizeVal=document.getElementById('hlSizeVal');
+const eraserSizeInput=document.getElementById('eraserSize'),eraserSizeVal=document.getElementById('eraserSizeVal');
+
+// ============ 状态 ============
+let mode='pen';                 // pen | highlighter | eraser | lasso
+let brushType='ballpoint';      // ballpoint | fountain | marker
+let hlType='thin';              // thin | thick
+let eraseType='stroke';         // stroke | precise
+let penSize=3, hlSize=16, eraserSize=18;
+let color='#1D1B20';
+
+let drawing=false;
+let offsetX=0,offsetY=0,scale=1;
+let lastX=0,lastY=0,prevX=0,prevY=0,prevWidth=3,lastTime=0,curPressure=0.5;
+let pinchStartDist=0,pinchStartScale=1,pinchStartOX=0,pinchStartOY=0,pinchMidX=0,pinchMidY=0;
+let panStartX=0,panStartY=0,panOX=0,panOY=0;
+let cursorX=-100,cursorY=-100;
+const GRID=38;
+
+const buffer=document.createElement('canvas'),bctx=buffer.getContext('2d');
+
+// 撤销栈
+const UNDO_MAX=30;
+let undoStack=[],redoStack=[];
+// 当前这一笔是否已压入撤销点（双指打断时要回滚）
+let strokePushedUndo=false, redoBeforeStroke=null;
+// ===== 矢量笔迹（权威数据源）=====
+// 旧方案把「视口画布」按逆变换烘焙回底图，缩小后写回等于放大，
+// 笔迹越提交越粗越糊，且超出底图范围被裁掉 —— 这就是双指缩放后字迹消失的原因。
+// 现在笔迹只存世界坐标点列，每次按当前视图重新渲染，缩放平移永不丢。
+let strokes=[];      // [{mode,brush,color,size,alpha,pts:[{x,y,w}]}]
+let curStroke=null;  // 正在画的那一笔
+let legacyInk=null;  // 旧版本笔记里的 PNG 位图（只读，垫在最底层保证老笔记不丢）
+// 拖动图片时被「拿起来」的笔迹（矢量版：整笔跟随图片移动）
+let dragInkGroup=null;
+// 捏合中：这时候绝对不能开新笔画。
+// 真机上「双指同时落下」时，touchstart(2 指) 可能比第一指的 pointerdown 先到，
+// 于是 pointerdown 会在捏合开始后又偷偷开一笔；这一笔用着正在变化的
+// scale/offset，松手时 commitStroke 用新变换烘焙进底图 → 整页内容位移。
+let pinching=false;
+
+// ============ 工具与二级面板 ============
+const tools={
+  pen:{btn:document.getElementById('penTool'),panel:document.getElementById('penPanel')},
+  highlighter:{btn:document.getElementById('highlighterTool'),panel:document.getElementById('highlighterPanel')},
+  eraser:{btn:document.getElementById('eraserTool'),panel:document.getElementById('eraserPanel')}
+};
+const colorToolBtn=document.getElementById('colorTool');
+const colorPanel=document.getElementById('colorPanel');
+
+function closeAllPanels(){
+  // 面板全关了就把键盘避让的副作用撤掉（键盘仍在显示时不要撤，否则下次
+  // 打开面板又会钻到键盘底下）。kbdTopY 是函数声明，会被提升，这里能调。
+  try{
+    if(typeof kbdTopY==='function'&&kbdTopY()===null){
+      const tbEl=document.getElementById('toolbar');
+      if(tbEl)tbEl.style.zIndex='';
+    }
+  }catch(_){}
+  Object.values(tools).forEach(t=>{
+    t.panel.classList.remove('show');
+    t.btn.classList.remove('active-panel');
+  });
+  colorPanel.classList.remove('show');
+}
+
+// 面板定位：贴在被点的工具栏按钮下方。
+// 注意：面板的 offsetParent 是 .toolbar，left 是「相对 toolbar 左边缘」的坐标，
+// 所以边界必须用 toolbar 的宽度来算 —— 用 window.innerWidth 会差一个
+// 侧边栏宽度(272px)+工具栏内边距，面板就被推到屏幕外（曾经真出过这问题）。
+function placePanelInToolbar(panel,btn){
+  const br=btn.getBoundingClientRect();
+  const tr=toolbar.getBoundingClientRect();
+  const pw=panel.offsetWidth;
+  const margin=8;
+
+  if(pw+margin*2>tr.width){
+    // 工具栏比面板还窄（竖屏手机）：改成按视口固定定位，贴着按钮左侧
+    panel.style.position='fixed';
+    panel.style.top=(br.bottom+6)+'px';
+    let left=Math.min(br.left-6, window.innerWidth-margin-pw);
+    panel.style.left=Math.max(margin,left)+'px';
+    return;
+  }
+  panel.style.position='';
+  panel.style.top='';
+  let left=br.left-tr.left;
+  left=Math.max(margin,Math.min(left, tr.width-pw-margin));
+  panel.style.left=left+'px';
+}
+function positionPanel(panel,btn){placePanelInToolbar(panel,btn);}
+
+// 官网交互：**再点一次当前工具**展开它的二级面板
+function activateTool(name){
+  const t=tools[name];
+  if(!t) return;
+  const wasActive=mode===name;
+  // 切换到该工具
+  mode=name;
+  Object.entries(tools).forEach(([k,v])=>{
+    v.btn.classList.toggle('active',k===name);
+    if(k!==name){v.panel.classList.remove('show');v.btn.classList.remove('active-panel');}
+  });
+  colorPanel.classList.remove('show');
+  // 清掉其它所有工具栏按钮的高亮（套索/文字/图片不在 tools 表里，
+  // 只按 tools 清会留下"切到画笔但套索还亮着"的残影）
+  document.querySelectorAll('#toolbar .tool.active').forEach(b=>{
+    if(b!==t.btn)b.classList.remove('active');
+  });
+  insertMode=null;
+  const ol=document.getElementById('objLayer');
+  if(ol)ol.classList.remove('editing');
+
+  if(wasActive){
+    // 已经选中 → 切换面板显示（再点一次展开/收起）
+    const open=t.panel.classList.contains('show');
+    closeAllPanels();
+    if(!open){
+      t.panel.classList.add('show');
+      t.btn.classList.add('active-panel');
+      positionPanel(t.panel,t.btn);
+    }
+  }else{
+    closeAllPanels();
+  }
+  if(mode!=='eraser'){cursorX=-100;cursorY=-100;}
+  redrawGrid();
+}
+
+tools.pen.btn.onclick=()=>activateTool('pen');
+tools.highlighter.btn.onclick=()=>activateTool('highlighter');
+tools.eraser.btn.onclick=()=>activateTool('eraser');
+
+// 套索：不展开面板，同时退出文字插入态
+document.getElementById('lassoTool').onclick=function(){
+  mode='lasso';closeAllPanels();
+  Object.values(tools).forEach(v=>v.btn.classList.remove('active'));
+  document.querySelectorAll('.tool.active').forEach(t=>t.classList.remove('active'));
+  this.classList.add('active');
+  insertMode=null;
+  objLayer.classList.remove('editing');
+};
+
+colorToolBtn.onclick=function(e){
+  e.stopPropagation();
+  const open=colorPanel.classList.contains('show');
+  closeAllPanels();
+  if(!open){
+    colorPanel.classList.add('show');
+    positionPanel(colorPanel,colorToolBtn);
+  }
+};
+
+// 点面板内部不关闭
+document.querySelectorAll('.subpanel').forEach(p=>{
+  p.addEventListener('pointerdown',e=>e.stopPropagation());
+});
+// 点别处关闭
+document.addEventListener('pointerdown',e=>{
+  if(e.target.closest('.subpanel')||e.target.closest('#toolbar')||e.target.closest('#colorTool')) return;
+  closeAllPanels();
+});
+
+// ============ 笔刷类型 / 橡皮类型选择 ============
+document.querySelectorAll('#penPanel .type-opt').forEach(b=>{
+  b.onclick=()=>{
+    brushType=b.dataset.brush;
+    document.querySelectorAll('#penPanel .type-opt').forEach(x=>x.classList.toggle('sel',x===b));
+  };
+});
+document.querySelectorAll('#highlighterPanel .type-opt').forEach(b=>{
+  b.onclick=()=>{
+    hlType=b.dataset.hl;
+    document.querySelectorAll('#highlighterPanel .type-opt').forEach(x=>x.classList.toggle('sel',x===b));
+    hlSize=hlType==='thin'?10:26;
+    hlSizeInput.value=hlSize;hlSizeVal.textContent=hlSize;
+    syncPresets('hl');
+  };
+});
+document.querySelectorAll('#eraserPanel .type-opt').forEach(b=>{
+  b.onclick=()=>{
+    eraseType=b.dataset.erase;
+    document.querySelectorAll('#eraserPanel .type-opt').forEach(x=>x.classList.toggle('sel',x===b));
+  };
+});
+
+// ============ 粗细 ============
+function syncPresets(which){
+  const map={pen:penSize,hl:hlSize,eraser:eraserSize};
+  const size=map[which];
+  const container=which==='pen'?document.getElementById('penPresets'):null;
+  if(!container)return;
+  container.querySelectorAll('button').forEach(b=>{
+    b.classList.toggle('sel',parseInt(b.dataset.size)===size);
+  });
+}
+penSizeInput.oninput=()=>{penSize=+penSizeInput.value;penSizeVal.textContent=penSize;syncPresets('pen')};
+hlSizeInput.oninput=()=>{hlSize=+hlSizeInput.value;hlSizeVal.textContent=hlSize};
+eraserSizeInput.oninput=()=>{
+  eraserSize=+eraserSizeInput.value;eraserSizeVal.textContent=eraserSize;
+  if(mode==='eraser')redrawGrid();
+};
+document.querySelectorAll('#penPresets button').forEach(b=>{
+  b.onclick=()=>{
+    penSize=parseInt(b.dataset.size);
+    penSizeInput.value=penSize;penSizeVal.textContent=penSize;syncPresets('pen');
+  };
+});
+
+// ============ 颜色 ============
+function applyColor(v){
+  color=v.toUpperCase();
+  colorSwatch.style.background=v;
+  colorPicker.value=v;
+  document.querySelectorAll('#swatches .swatch-btn').forEach(s=>{
+    s.classList.toggle('sel',s.dataset.color.toUpperCase()===color);
+  });
+  // 如果当前选中了文字对象，改的是它的颜色
+  if(selectedObj&&selectedObj.classList.contains('text-obj')){
+    selectedObj.dataset.color=v;
+    selectedObj.style.color=v;
+  }
+}
+document.querySelectorAll('#swatches .swatch-btn').forEach(s=>{
+  s.onclick=()=>applyColor(s.dataset.color);
+});
+colorPicker.oninput=()=>applyColor(colorPicker.value);
+
+// ============ 侧边栏收起/展开 ============
+const expandBtn=document.getElementById('expandBtn');
+document.getElementById('collapseBtn').onclick=()=>{
+  notesPanel.classList.add('collapsed');
+  expandBtn.style.display='flex';
+  setTimeout(()=>{resizeCanvas();},240);
+};
+expandBtn.onclick=()=>{
+  notesPanel.classList.remove('collapsed');
+  expandBtn.style.display='none';
+  setTimeout(()=>{resizeCanvas();},240);
+};
+
+// ============ 撤销/重做 ============
+// 序列化当前所有对象（文字/图片），用于撤销恢复
+function serializeObjs(){
+  const layer=document.getElementById('objLayer');
+  if(!layer)return [];
+  return [...document.querySelectorAll('#objLayer .obj, #imgLayer .obj')].map(el=>{
+    let kind='image';
+    if(el.classList.contains('text-obj'))kind='text';
+    else if(el.classList.contains('math-obj'))kind='math';
+    else if(el.classList.contains('plot-obj'))kind='plot';
+    return {
+      kind,
+      wx:parseFloat(el.dataset.wx)||0,
+      wy:parseFloat(el.dataset.wy)||0,
+      fontSize:parseFloat(el.dataset.fontSize)||18,
+      width:el.dataset.width||null,
+      height:el.dataset.h||null,
+      text:kind==='text'?(el.querySelector('.txt-inner')||el).textContent:'',
+      src:kind==='image'?(el.querySelector('img')||{}).src||'':null,
+      latex:kind==='math'&&el._mathField?el._mathField.value:'',
+      expr:el.dataset.expr||'',
+      varName:el.dataset.varName||'',
+      linkId:el.dataset.linkId||'',
+      derivGroup:el.dataset.derivGroup||'',
+      derivOf:el.dataset.derivOf||'',
+      xmin:el.dataset.xmin||null,
+      xmax:el.dataset.xmax||null,
+      color:el.dataset.color||null,
+      baseScale:parseFloat(el.dataset.baseScale||'1')
+    };
+  });
+}
+function restoreObjs(snapshot){
+  const layer=document.getElementById('objLayer');
+  if(!layer)return;
+  layer.innerHTML='';
+  const il=document.getElementById('imgLayer');
+  if(il)il.innerHTML='';
+  selectedObj=null;
+  (snapshot||[]).forEach(o=>{
+    let el;
+    if(o.kind==='text'){
+      el=createTextObj(o.wx,o.wy,o.text,{fontSize:o.fontSize,color:o.color});
+      if(o.width)el.dataset.width=o.width;
+      if(o.linkId)el.dataset.linkId=o.linkId;
+      if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
+      if(o.derivOf)el.dataset.derivOf=o.derivOf;
+      // 函数标签（带绑定关系）恢复求导按钮；普通文字不挂
+      if(o.derivGroup||o.derivOf||o.linkId)addDerivButton(el);
+    }else if(o.kind==='math'){
+      el=createMathObj(o.wx,o.wy,o.latex,{color:o.color});
+      if(o.width)el.dataset.width=o.width;
+      if(o.linkId)el.dataset.linkId=o.linkId;
+      if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
+      if(o.derivOf)el.dataset.derivOf=o.derivOf;
+      // 带绑定关系的公式标签/导函数标签要恢复求导按钮
+      if(o.linkId||o.derivGroup||o.derivOf)addDerivButton(el);
+    }else if(o.kind==='plot'){
+      el=createPlotObj(o.wx,o.wy,o.expr,o.varName||'x');
+      if(o.width){el.dataset.w=o.width;el.style.width=o.width+'px';}
+      if(o.height){el.dataset.h=o.height;el.style.height=o.height+'px';}
+      if(o.linkId)el.dataset.linkId=o.linkId;
+      if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
+      if(o.derivOf)el.dataset.derivOf=o.derivOf;
+      if(o.xmin)el.dataset.xmin=o.xmin;
+      if(o.xmax)el.dataset.xmax=o.xmax;
+    }else{
+      el=createImageObj(o.wx,o.wy,o.src,o.baseScale);
+    }
+  });
+  syncObjs();
+}
+// 矢量快照：只存笔迹数据 + 对象，不存位图（位图会被当前缩放级别固化）
+function snapshotState(){
+  return{
+    strokes:JSON.parse(JSON.stringify(strokes)),
+    objs:serializeObjs(),
+    view:{x:offsetX,y:offsetY,s:scale}
+  };
+}
+function pushUndo(){
+  if(undoStack.length>=UNDO_MAX)undoStack.shift();
+  undoStack.push(snapshotState());
+  redoStack=[];
+  updateUndoRedo();
+  if(typeof markCanvasDirty==='function')markCanvasDirty();
+}
+function updateUndoRedo(){
+  undoBtn.classList.toggle('dim',undoStack.length<1);
+  redoBtn.classList.toggle('dim',redoStack.length<1);
+}
+// 把一条矢量快照应用到画布
+function applyState(state,onDone){
+  strokes=JSON.parse(JSON.stringify(state&&state.strokes||[]));
+  curStroke=null;
+  legacyInk=null;
+  restoreObjs(state&&state.objs);
+  if(state&&state.view){
+    offsetX=state.view.x||0;offsetY=state.view.y||0;scale=state.view.s||1;
+  }
+  redrawAll();
+  updateUndoRedo();
+  if(onDone)onDone();
+}
+function undo(){
+  if(!undoStack.length)return;
+  redoStack.push(snapshotState());
+  applyState(undoStack.pop());
+  updateUndoRedo();
+}
+function redo(){
+  if(!redoStack.length)return;
+  undoStack.push(snapshotState());
+  applyState(redoStack.pop());
+  updateUndoRedo();
+}
+undoBtn.onclick=undo;
+redoBtn.onclick=redo;
+
+// ============ 画布尺寸 ============
+function resizeCanvas(){
+  const r=canvasWrap.getBoundingClientRect();
+  if(r.width===0||r.height===0){requestAnimationFrame(resizeCanvas);return;}
+  const d=window.devicePixelRatio||1;
+  // 保留已有内容
+  const old=document.createElement('canvas');
+  if(canvas.width>0&&canvas.height>0){
+    old.width=canvas.width;old.height=canvas.height;
+    old.getContext('2d').drawImage(canvas,0,0);
+  }
+  canvas.width=r.width*d;
+  canvas.height=r.height*d;
+  gridCanvas.width=r.width*d;
+  gridCanvas.height=r.height*d;
+  // 矢量笔迹不依赖视口尺寸，尺寸变化只需重绘
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.scale(d,d);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  gctx.setTransform(1,0,0,1,0,0);
+  gctx.scale(d,d);
+  bctx.setTransform(1,0,0,1,0,0);
+  bctx.scale(d,d);
+  if(old.width>0){
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.drawImage(old,0,0);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.scale(d,d);
+    ctx.lineCap='round';ctx.lineJoin='round';
+    commitStroke();
+  }
+  redrawAll();
+}
+
+// ============ 网格与光标 ============
+function drawGrid(){
+  const r=canvasWrap.getBoundingClientRect();
+  const d=window.devicePixelRatio||1;
+  gctx.setTransform(1,0,0,1,0,0);
+  gctx.clearRect(0,0,gridCanvas.width,gridCanvas.height);
+  gctx.scale(d,d);
+  gctx.save();
+  gctx.translate(offsetX,offsetY);
+  gctx.scale(scale,scale);
+  gctx.strokeStyle='rgba(0,0,0,0.06)';
+  gctx.lineWidth=0.5;
+  gctx.beginPath();
+  const sx=Math.floor(-offsetX/scale/GRID)*GRID;
+  const sy=Math.floor(-offsetY/scale/GRID)*GRID;
+  const ex=Math.ceil((r.width-offsetX)/scale);
+  const ey=Math.ceil((r.height-offsetY)/scale);
+  for(let x=sx;x<=ex;x+=GRID){gctx.moveTo(x,sy);gctx.lineTo(x,ey);}
+  for(let y=sy;y<=ey;y+=GRID){gctx.moveTo(sx,y);gctx.lineTo(ex,y);}
+  gctx.stroke();
+  gctx.restore();
+}
 function drawCursor(){
   if(mode!=='eraser')return;
   const d=window.devicePixelRatio||1;
@@ -123,143 +1223,3189 @@ function drawCursor(){
   gctx.setTransform(1,0,0,1,0,0);
   gctx.scale(d,d);
   gctx.beginPath();
-  gctx.arc(cursorX,cursorY,lineSize*3/2,0,Math.PI*2);
-  gctx.strokeStyle='rgba(139,100,43,0.5)';
+  gctx.arc(cursorX,cursorY,eraserSize/2,0,Math.PI*2);
+  gctx.strokeStyle='rgba(108,76,241,0.55)';
   gctx.lineWidth=1.5;
   gctx.stroke();
-  gctx.fillStyle='rgba(200,170,120,0.15)';
+  gctx.fillStyle='rgba(108,76,241,0.08)';
   gctx.fill();
   gctx.restore();
 }
 function redrawGrid(){drawGrid();drawCursor();}
+// ===== 拖动图片时带着图片上的笔迹一起走 =====
+// 笔迹是烘焙在 buffer/canvas 里的位图，不是对象。做法：
+// 拖动开始 → 把图片覆盖区域的墨"切"下来（从底图擦掉，另存为墨片）
+// 拖动过程 → 墨片跟着图片画在当前位置
+// 拖动结束 → 把墨片焊回底图的新位置
+
+// 图片在世界坐标中的矩形
+function imgWorldRect(el){
+  const r=el.getBoundingClientRect();
+  const wrapR=canvasWrap.getBoundingClientRect();
+  const x0=r.left-wrapR.left, y0=r.top-wrapR.top;
+  const a=screenToWorld(x0,y0);
+  const b=screenToWorld(x0+r.width,y0+r.height);
+  return{x:a.x,y:a.y,w:b.x-a.x,h:b.y-a.y};
+}
+
+// 切下图片范围内的墨
+// 矢量版「切墨」：把落在图片范围内的整笔拿来跟随图片移动。
+// 按整笔归属判断（笔迹重心在矩形内即算），比逐像素更符合直觉。
+function grabInkUnder(el){
+  const wr=imgWorldRect(el);
+  if(wr.w<=1||wr.h<=1)return;
+  const set=new Set();
+  for(const st of strokes){
+    if(!st.pts||!st.pts.length)continue;
+    let sx=0,sy=0,inCnt=0;
+    for(const q of st.pts){
+      sx+=q.x;sy+=q.y;
+      if(q.x>=wr.x&&q.x<=wr.x+wr.w&&q.y>=wr.y&&q.y<=wr.y+wr.h)inCnt++;
+    }
+    const cx=sx/st.pts.length, cy=sy/st.pts.length;
+    const centerIn=(cx>=wr.x&&cx<=wr.x+wr.w&&cy>=wr.y&&cy<=wr.y+wr.h);
+    if(centerIn||inCnt>st.pts.length*0.6)set.add(st);
+  }
+  dragInkGroup={set,dx:0,dy:0};
+  redraw();
+}
+
+// 把墨片焊回底图（当前位置）
+// 松手：把位移永久写进点坐标（矢量方案无需烘焙像素）
+function bakeDragInk(){
+  if(!dragInkGroup)return;
+  const {set,dx,dy}=dragInkGroup;
+  if(dx||dy){
+    set.forEach(st=>{for(const q of st.pts){q.x+=dx;q.y+=dy;}});
+  }
+  dragInkGroup=null;
+  redrawAll();
+}
+
 function redraw(){
- const r=canvasWrap.getBoundingClientRect();
- const d=window.devicePixelRatio||1;
- ctx.setTransform(1,0,0,1,0,0);
- ctx.clearRect(0,0,canvas.width,canvas.height);
- ctx.scale(d,d);
- ctx.save();
- ctx.translate(offsetX,offsetY);ctx.scale(scale,scale);
- ctx.drawImage(buffer,0,0,r.width,r.height);
- ctx.restore();
- }
- function redrawAll(){redraw();drawGrid();drawCursor()}
- redrawGrid();
- function commitStroke(){
- const d=window.devicePixelRatio||1;
- bctx.setTransform(1,0,0,1,0,0);
- bctx.clearRect(0,0,buffer.width,buffer.height);
- bctx.scale(d,d);
- bctx.scale(1/scale,1/scale);bctx.translate(-offsetX,-offsetY);
- bctx.drawImage(canvas,0,0);
- }
- function onDown(e){
- e.preventDefault();
- if(e.touches&&e.touches.length>=2){
- const t0=e.touches[0],t1=e.touches[1];
- pinchStartDist=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
- pinchStartScale=scale;
- pinchStartOX=offsetX;pinchStartOY=offsetY;
- pinchMidX=(t0.clientX+t1.clientX)/2;pinchMidY=(t0.clientY+t1.clientY)/2;
- return;
- }
- if(mode==='move'){
- const cx=e.touches?e.touches[0].clientX:e.clientX;
- const cy=e.touches?e.touches[0].clientY:e.clientY;
- panStartX=cx;panStartY=cy;
- panOX=offsetX;panOY=offsetY;
- return;
- }
- cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
- cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
- if(mode==='eraser')redrawGrid();
- drawing=true;
- const p=canvasPos(e);
- lastX=p.x;lastY=p.y;
- ctx.save();
- ctx.translate(offsetX,offsetY);ctx.scale(scale,scale);
- ctx.beginPath();ctx.moveTo(lastX,lastY);
- if(mode==='eraser'){
- ctx.globalCompositeOperation='destination-out';ctx.lineWidth=lineSize*3;
- }else{
- ctx.globalCompositeOperation='source-over';ctx.strokeStyle=colorPicker.value;ctx.lineWidth=lineSize;
- }
- }
- function onMove(e){
- e.preventDefault();
- if(e.touches&&e.touches.length>=2&&pinchStartDist>0){
- const t0=e.touches[0],t1=e.touches[1];
- const d=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
- scale=Math.max(0.3,Math.min(5,pinchStartScale*(d/pinchStartDist)));
- const mx=(t0.clientX+t1.clientX)/2,my=(t0.clientY+t1.clientY)/2;
- offsetX=pinchStartOX+(mx-pinchMidX);offsetY=pinchStartOY+(my-pinchMidY);
- redrawAll();return;
- }
- if(mode==='move'&&panStartX!==undefined){
- const cx=e.touches?e.touches[0].clientX:e.clientX;
- const cy=e.touches?e.touches[0].clientY:e.clientY;
- offsetX=panOX+(cx-panStartX);offsetY=panOY+(cy-panStartY);
- redrawAll();return;
- }
- cursorX=(e.touches?e.touches[0].clientX:e.clientX)-canvas.getBoundingClientRect().left;
- cursorY=(e.touches?e.touches[0].clientY:e.clientY)-canvas.getBoundingClientRect().top;
- if(mode==='eraser')redrawGrid();
- if(!drawing)return;
- const p=canvasPos(e);
- ctx.lineTo(p.x,p.y);ctx.stroke();
- lastX=p.x;lastY=p.y;
- }
- function onUp(e){
- if(drawing){
- ctx.restore();drawing=false;ctx.globalCompositeOperation='source-over';
- commitStroke();
- }
- pinchStartDist=0;panStartX=undefined;
- }
- canvas.addEventListener('touchstart',onDown,{passive:false});
- canvas.addEventListener('touchmove',onMove,{passive:false});
- canvas.addEventListener('touchend',onUp);
- canvas.addEventListener('touchcancel',onUp);
- canvas.addEventListener('mousedown',onDown);
- canvas.addEventListener('mousemove',onMove);
- canvas.addEventListener('mouseup',onUp);
- canvas.addEventListener('mouseleave',(e)=>{onUp(e);cursorX=-100;cursorY=-100;redrawGrid();});
- canvas.addEventListener('wheel',e=>{
- e.preventDefault();
- scale=Math.max(0.3,Math.min(5,scale*(e.deltaY>0?0.9:1.1)));
- redrawAll();
- },{passive:false});
- clearBtn.onclick=()=>{
- const r=canvasWrap.getBoundingClientRect();
- const d=window.devicePixelRatio||1;
- ctx.setTransform(1,0,0,1,0,0);
- ctx.clearRect(0,0,canvas.width,canvas.height);
- ctx.scale(d,d);ctx.lineCap='round';ctx.lineJoin='round';
- bctx.clearRect(0,0,buffer.width,buffer.height);
- offsetX=0;offsetY=0;scale=1;
- redrawAll();
- };
- saveBtn.onclick=()=>{
- const r=canvasWrap.getBoundingClientRect();
- const tmp=document.createElement('canvas');
- tmp.width=r.width*2;tmp.height=r.height*2;
- const tctx=tmp.getContext('2d');
- tctx.fillStyle='#fffef7';tctx.fillRect(0,0,tmp.width,tmp.height);
- const img=new Image();
- img.onload=()=>{
- tctx.save();
- tctx.translate(offsetX*2,offsetY*2);tctx.scale(scale*2,scale*2);
- tctx.drawImage(img,0,0,r.width*2,r.height*2);tctx.restore();
- const a=document.createElement('a');
- const title=noteTitle.value.trim()||'未命名笔记';
- const now=new Date();
- const ds=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')+'_'+String(now.getHours()).padStart(2,'0')+'-'+String(now.getMinutes()).padStart(2,'0');
- a.download=title+'_'+ds+'.png';
- a.href=tmp.toDataURL('image/png');
- a.click();
- };
- img.src=canvas.toDataURL();
- };
- </script>
- </body>
- </html>
+  const r=canvasWrap.getBoundingClientRect();
+  const d=window.devicePixelRatio||1;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.scale(d,d);
+  ctx.save();
+  ctx.translate(offsetX,offsetY);
+  ctx.scale(scale,scale);
+  // 旧笔记的位图底稿（新笔记为 null）
+  if(legacyInk){
+    ctx.drawImage(legacyInk,0,0,
+      legacyInk.naturalWidth/ (window.devicePixelRatio||1),
+      legacyInk.naturalHeight/(window.devicePixelRatio||1));
+  }
+  // 矢量重放：所有笔迹按世界坐标重画。
+  // 缩放/平移只是改变 ctx 的变换矩阵，笔迹本身不变 → 永不丢失、永不模糊。
+  for(const st of strokes){
+    const carried=dragInkGroup&&dragInkGroup.set&&dragInkGroup.set.has(st);
+    if(carried){ctx.save();ctx.translate(dragInkGroup.dx,dragInkGroup.dy);}
+    if(st.mode==='eraser'){
+      // 橡皮以 destination-out 重放，语义与逐像素擦除一致
+      ctx.save();
+      ctx.globalCompositeOperation='destination-out';
+      ctx.lineWidth=st.size;
+      ctx.lineCap='round';ctx.lineJoin='round';
+      const pts=st.pts;
+      if(pts.length===1){
+        ctx.beginPath();ctx.arc(pts[0].x,pts[0].y,st.size/2,0,Math.PI*2);ctx.fill();
+      }else{
+        ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+        for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }else{
+      renderStroke(ctx,st);
+    }
+    if(carried){ctx.restore();}
+  }
+  if(curStroke&&curStroke.mode!=='eraser')renderStroke(ctx,curStroke);
+  if(curStroke&&curStroke.mode==='eraser'){
+    ctx.save();
+    ctx.globalCompositeOperation='destination-out';
+    ctx.lineWidth=curStroke.size;ctx.lineCap='round';ctx.lineJoin='round';
+    const pts=curStroke.pts;
+    if(pts.length>=2){
+      ctx.beginPath();ctx.moveTo(pts[0].x,pts[0].y);
+      for(let i=1;i<pts.length;i++)ctx.lineTo(pts[i].x,pts[i].y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+function redrawAll(){redraw();drawGrid();drawCursor();syncObjs();}
+
+// 缩放结束后把函数图像按当前尺寸重绘一遍：
+// 只靠 CSS 拉伸会模糊，重绘一次才能保证刻度清晰、不出空白。
+function redrawPlotsCrisp(){
+  document.querySelectorAll('#objLayer .plot-obj, #imgLayer .plot-obj').forEach(el=>{
+    const cvEl=el.querySelector('canvas');
+    if(!cvEl||!el.dataset.expr)return;
+    const W=Math.max(60,Math.round(parseFloat(el.dataset.w||PLOT_W)*scale));
+    const H=Math.max(40,Math.round(parseFloat(el.dataset.h||PLOT_H)*scale));
+    try{
+      drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',W,H,
+        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'));
+      cvEl.style.width='100%';cvEl.style.height='100%';
+    }catch(_){}
+  });
+  syncObjs();
+}
+
+function commitStroke(){
+  // 矢量方案：把正在画的那一笔推入 strokes 即可，不做任何像素烘焙。
+  if(!curStroke)return;
+  if(curStroke.pts.length===0){curStroke=null;return;}
+  strokes.push(curStroke);
+  curStroke=null;
+}
+
+// ============ 坐标 ============
+function canvasPos(e){
+  const r=canvas.getBoundingClientRect();
+  return{x:(e.clientX-r.left-offsetX)/scale,y:(e.clientY-r.top-offsetY)/scale};
+}
+function readPressure(e){
+  if(typeof e.pressure==='number'&&e.pressure>0&&e.pressure!==0.5)return e.pressure;
+  if(e.pointerType==='pen'&&e.pressure>0)return e.pressure;
+  return -1;
+}
+
+// ============ 笔锋 ============
+function widthFromPressure(p){
+  const t=Math.max(0,Math.min(1,p));
+  return penSize*(0.35+1.35*t);
+}
+function widthFromSpeed(speed){
+  let t=(speed-50)/(700-50);
+  t=Math.max(0,Math.min(1,t));
+  const e=t*t*(3-2*t);
+  return penSize*(1.5-1.05*e);
+}
+// 在任意 2D 上下文里画一段带笔锋的线段（世界坐标；调用方已套好变换）
+function taperSeg(c2,x0,y0,x1,y1,w0,w1){
+  w0=Math.max(0.8,w0);w1=Math.max(0.8,w1);
+  const dx=x1-x0,dy=y1-y0,len=Math.hypot(dx,dy);
+  if(len<0.01){c2.beginPath();c2.arc(x1,y1,w1/2,0,Math.PI*2);c2.fill();return;}
+  const nx=-dy/len,ny=dx/len,r0=w0/2,r1=w1/2;
+  c2.beginPath();
+  c2.moveTo(x0+nx*r0,y0+ny*r0);
+  c2.lineTo(x1+nx*r1,y1+ny*r1);
+  c2.lineTo(x1-nx*r1,y1-ny*r1);
+  c2.lineTo(x0-nx*r0,y0-ny*r0);
+  c2.closePath();c2.fill();
+  c2.beginPath();c2.arc(x1,y1,r1,0,Math.PI*2);c2.fill();
+}
+
+// 渲染一整笔（世界坐标，调用方已套好视图变换）
+function renderStroke(c2,st){
+  const pts=st.pts;
+  if(!pts||!pts.length)return;
+  c2.save();
+  c2.globalAlpha=st.alpha;
+  c2.fillStyle=st.color;c2.strokeStyle=st.color;
+  c2.lineCap=st.brush==='highlighter'?'butt':'round';
+  c2.lineJoin='round';
+  if(st.brush==='highlighter'||st.brush==='ballpoint'){
+    c2.lineWidth=st.size;
+    c2.beginPath();
+    c2.moveTo(pts[0].x,pts[0].y);
+    for(let i=1;i<pts.length;i++)c2.lineTo(pts[i].x,pts[i].y);
+    if(pts.length===1){c2.arc(pts[0].x,pts[0].y,Math.max(0.8,st.size)/2,0,Math.PI*2);c2.fill();}
+    else c2.stroke();
+  }else{
+    // 钢笔/马克笔：逐段带笔锋
+    c2.beginPath();
+    c2.arc(pts[0].x,pts[0].y,Math.max(0.8,pts[0].w)/2,0,Math.PI*2);
+    c2.fill();
+    for(let i=1;i<pts.length;i++){
+      taperSeg(c2,pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y,pts[i-1].w,pts[i].w);
+    }
+  }
+  c2.restore();
+}
+
+// ============ 指针事件 ============
+let activePointerId=null;
+
+// 穿透画布，找指针下面是否压着图片对象（imgLayer 在画布下方）
+function hitImgObjAt(clientX,clientY){
+  let stack=[];
+  try{stack=document.elementsFromPoint(clientX,clientY)||[];}catch(_){return null;}
+  for(const el of stack){
+    // img-obj 和移到 imgLayer 的 plot-obj 都在画布下面，要靠 elementsFromPoint 穿透
+    if(el&&el.classList&&el.classList.contains('obj')
+       &&(el.classList.contains('img-obj')||el.classList.contains('plot-obj')))return el;
+  }
+  return null;
+}
+
+// 双指捏合开始时调用：把第一根手指已经画了一半的那一笔整个丢掉。
+// 不丢的话，onUp 里 commitStroke 会用「捏合后的新变换」把整块画布重新烘焙进
+// 底图 —— 位移被叠加两次，整页内容飞出屏幕（表现为墨迹全没）。
+function abortStroke(){
+  if(!drawing)return;
+  drawing=false;
+  curStroke=null;        // 矢量方案：直接丢掉还没固化的这一笔
+  if(strokePushedUndo){
+    undoStack.pop();
+    if(redoBeforeStroke)redoStack=redoBeforeStroke;
+    strokePushedUndo=false;redoBeforeStroke=null;
+    updateUndoRedo();
+  }
+  redrawAll();
+}
+
+function onDown(e){
+  if(e.touches&&e.touches.length>=2){
+    abortStroke();   // 先丢掉第一根手指画的半截笔画
+    pinching=true;
+    const t0=e.touches[0],t1=e.touches[1];
+    pinchStartDist=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
+    pinchStartScale=scale;pinchStartOX=offsetX;pinchStartOY=offsetY;
+    pinchMidX=(t0.clientX+t1.clientX)/2;pinchMidY=(t0.clientY+t1.clientY)/2;
+    return;
+  }
+  // 捏合进行中：任何落笔都忽略，否则会带着变化中的变换画到画布上
+  if(pinching)return;
+  // 一笔还没结束又来新的一笔（多指针并发）：忽略后者，保住前一笔的状态
+  if(drawing)return;
+  // 单指触摸 = 画画（和笔一样）。平移画板改用双指拖动。
+  // 只有点中对象（进入拖动状态）时才拖对象，见 attachObjBehavior。
+  if(mode==='lasso'){
+    // 套索 = 选择/移动工具：
+    // 图片放在 imgLayer(z=0)，被画布(z=2)盖住，elementFromPoint 永远命中画布，
+    // 所以这里用 elementsFromPoint 穿透画布找到底下的图片对象。
+    const hit=hitImgObjAt(e.clientX,e.clientY);
+    if(hit){
+      pushUndo();
+      selectObj(hit);           // 选中后 imgLayer 提到 z=3，手柄/拖动就能直接点到
+      startDrag(e,hit);
+      return;
+    }
+    // 没点到对象：平移视图
+    const cx=e.clientX,cy=e.clientY;
+    panStartX=cx;panStartY=cy;panOX=offsetX;panOY=offsetY;
+    return;
+  }
+  const r=canvas.getBoundingClientRect();
+  cursorX=e.clientX-r.left;cursorY=e.clientY-r.top;
+
+  if(mode!=='eraser'){
+    redoBeforeStroke=redoStack.slice();   // 双指打断时要把重做栈还回去
+    pushUndo();
+    strokePushedUndo=true;
+  }else{
+    strokePushedUndo=false;redoBeforeStroke=null;
+  }
+  drawing=true;
+  const p=canvasPos(e);
+  lastX=p.x;lastY=p.y;prevX=p.x;prevY=p.y;lastTime=performance.now();
+  const pr=readPressure(e);
+  curPressure=pr>=0?pr:0.5;
+
+  // ===== 矢量：建一笔，只记录世界坐标点，不直接画像素 =====
+  let st;
+  if(mode==='eraser'){
+    st={mode:'eraser',brush:'eraser',color:'#000',size:eraserSize,alpha:1,pts:[]};
+    prevWidth=eraserSize;
+  }else if(mode==='highlighter'){
+    st={mode:'highlighter',brush:'highlighter',color:color,size:hlSize,alpha:0.38,pts:[]};
+    prevWidth=hlSize;
+  }else if(brushType==='ballpoint'){
+    st={mode:'pen',brush:'ballpoint',color:color,size:penSize,alpha:1,pts:[]};
+    prevWidth=penSize;
+  }else{
+    const startW=brushType==='marker'?penSize:widthFromPressure(curPressure);
+    prevWidth=startW;
+    st={mode:'pen',brush:brushType==='marker'?'highlighter':'pen',
+        color:color,size:penSize,alpha:brushType==='marker'?0.55:1,pts:[]};
+  }
+  st.pts.push({x:p.x,y:p.y,w:Math.max(0.8,prevWidth)});
+  curStroke=st;
+  redrawAll();
+}
+
+function onMove(e){
+  if(e.touches&&e.touches.length>=2&&pinchStartDist>0){
+    const t0=e.touches[0],t1=e.touches[1];
+    const d=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
+    const newScale=Math.max(0.3,Math.min(5,pinchStartScale*(d/pinchStartDist)));
+
+    // 双指中点（相对画布）
+    const r=canvas.getBoundingClientRect();
+    const mx=(t0.clientX+t1.clientX)/2-r.left;
+    const my=(t0.clientY+t1.clientY)/2-r.top;
+    // 捏合开始时该点对应的世界坐标
+    const pivotX=(pinchMidX-r.left-pinchStartOX)/pinchStartScale;
+    const pivotY=(pinchMidY-r.top-pinchStartOY)/pinchStartScale;
+    // 让这个世界坐标始终跟着手指中点
+    scale=newScale;
+    offsetX=mx-pivotX*newScale;
+    offsetY=my-pivotY*newScale;
+    redrawAll();return;
+  }
+  if(pinching)return;   // 捏合中不响应绘画
+  if(mode==='lasso'&&panStartX!==undefined){
+    offsetX=panOX+(e.clientX-panStartX);offsetY=panOY+(e.clientY-panStartY);
+    redrawAll();return;
+  }
+  const r=canvas.getBoundingClientRect();
+  cursorX=e.clientX-r.left;cursorY=e.clientY-r.top;
+  if(mode==='eraser')redrawGrid();
+  if(!drawing)return;
+
+  const p=canvasPos(e);
+  if(!curStroke)return;
+
+  // ===== 矢量：只往点列里追加，渲染交给 redrawAll =====
+  if(mode==='eraser'||mode==='highlighter'||brushType==='ballpoint'){
+    curStroke.pts.push({x:p.x,y:p.y,w:curStroke.size});
+    prevX=p.x;prevY=p.y;lastX=p.x;lastY=p.y;
+    redrawAll();
+    return;
+  }
+
+  // 钢笔/马克笔：带笔锋（宽度随压力/速度变化）
+  const now=performance.now();
+  const dt=Math.max(4,now-lastTime);
+  const dist=Math.hypot(p.x-prevX,p.y-prevY);
+  const speed=dist/(dt/1000);
+  const pr=readPressure(e);
+  let w;
+  if(brushType==='marker'){
+    w=penSize;
+  }else if(pr>=0){
+    curPressure=Math.max(0,Math.min(1,curPressure*0.6+pr*0.4));
+    w=widthFromPressure(curPressure);
+  }else{
+    w=widthFromSpeed(speed);
+  }
+  w=prevWidth*0.55+w*0.45;
+  const maxD=penSize*0.6;
+  w=Math.max(prevWidth-maxD,Math.min(prevWidth+maxD,w));
+  w=Math.max(0.8,w);
+
+  // 按距离插值补点，保证快速划动时曲线平滑
+  const step=Math.max(1,Math.min(4,Math.ceil(dist/Math.max(1,w*0.8))));
+  for(let i=1;i<=step;i++){
+    const t=i/step;
+    curStroke.pts.push({
+      x:prevX+(p.x-prevX)*t,
+      y:prevY+(p.y-prevY)*t,
+      w:Math.max(0.8,prevWidth+(w-prevWidth)*t)
+    });
+  }
+  prevX=p.x;prevY=p.y;prevWidth=w;lastTime=now;lastX=p.x;lastY=p.y;
+  redrawAll();
+}
+
+function onUp(){
+  if(drawing){
+    drawing=false;
+    commitStroke();       // 矢量方案：只把这一笔推进 strokes
+    redrawAll();
+    updateUndoRedo();
+    markCanvasDirty();    // 笔迹变了，稍后写进笔记
+    strokePushedUndo=false;redoBeforeStroke=null;
+  }
+  panStartX=undefined;
+  // 注意：这里不清 pinchStartDist。它在 touchend(全抬起) / touchcancel 里清，
+  // 否则捏合中抬起一根手指就 onUp 把捏合打断。
+}
+
+// 选中图片时图片层被提到画布之上（z=3），笔滑到图片上会先被图片接住，
+// 导致"平常写字写不上"。这里在祖先节点用捕获阶段拦一道：
+// 用笔（pen）落笔在图片上 → 让笔画直接穿到画布（并取消图片选中）；
+// 用手指/鼠标落笔 → 维持原来的拖动图片行为。
+canvasWrap.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='pen')return;
+  const t=e.target;
+  if(!t||typeof t.closest!=='function')return;
+  const imgObj=t.closest('.img-obj');
+  if(!imgObj)return;
+  // 落点在四角手柄或删除按钮上，仍然交给手柄处理
+  if(t.closest('.obj-handle')||t.closest('.obj-del'))return;
+  if(mode==='lasso')return;   // 套索模式下点图片是选中，不是画
+
+  e.stopPropagation();        // 不让图片的拖动逻辑接手
+  selectObj(null);            // 顺便退出调节状态，图片层降回画布下面
+  raiseImgLayer(false);
+
+  // 把这一笔当作落在画布上处理
+  activePointerId=e.pointerId;
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+  onDown(e);
+},true);
+
+canvas.addEventListener('pointerdown',e=>{
+  if(pinching)return;   // 捏合中不接新笔画（真机上 pointerdown 可能晚于双指 touchstart）
+  // ★ 已经在画了：另一根手指/手掌落屏绝不能抢走 activePointerId。
+  // 抢走会导致：① onDown 二次执行 → 重复 ctx.save() + pushUndo()；② 笔的 move
+  // 因 pointerId 不匹配全部被丢弃；③ 最后 commitStroke() 用状态错乱的 canvas
+  // 覆盖底图 → 已写好的字迹整片消失（平板「笔写+手掌压屏」就是这个场景）。
+  if(drawing)return;
+  if(e.pointerType==='touch'&&e.isPrimary===false)return;
+  activePointerId=e.pointerId;
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+  onDown(e);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(activePointerId!==null&&e.pointerId!==activePointerId)return;
+  onMove(e);
+});
+canvas.addEventListener('pointerup',e=>{
+  // 只有发起这一笔的那个指针抬起才算结束；别的指针（手掌）抬起一律忽略
+  if(activePointerId!==null&&e.pointerId!==activePointerId)return;
+  activePointerId=null;
+  try{canvas.releasePointerCapture(e.pointerId);}catch(_){}
+  // 捏合中抬起一根手指：不要走 onUp，否则 pinchStartDist 被清零、捏合直接中断
+  if(pinching)return;
+  onUp(e);
+});
+canvas.addEventListener('pointercancel',e=>{
+  // 杂散指针（手掌/第二根手指）被取消时，别误杀正在写的那一笔
+  if(activePointerId!==null&&e&&e.pointerId!==activePointerId)return;
+  activePointerId=null;
+  // 捏合中被系统取消的那一笔绝不能提交：commitStroke 会按当前（已变的）
+  // scale/offset 把整块画布重新烘焙，旧笔迹会被错误位移甚至整页错乱。
+  if(pinching){abortStroke();return;}
+  onUp();
+});
+
+// ===== 双击图片才进入拖动模式 =====
+// 默认单指滑动是平移画板；双击（鼠标或手指）落在图片上才把图片"拿起来"：
+// 选中 + 把图片层提到画布之上，之后单指拖动就会移动图片，写在上面的笔迹跟着走。
+function tryEnterImgDrag(clientX,clientY){
+  const hit=hitImgObjAt(clientX,clientY);
+  if(!hit)return false;
+  selectObj(hit);
+  raiseImgLayer(true);
+  toast('拖动可移动图片，四角可缩放，点空白处退出');
+  return true;
+}
+canvas.addEventListener('dblclick',e=>{
+  if(tryEnterImgDrag(e.clientX,e.clientY))e.preventDefault();
+});
+
+// 平板：系统不一定把双击派发成 dblclick，自己判定。
+// 用「抬起时判定」而不是「按下时判定」，并且只认手指——
+// 否则笔每写一笔都会被记成一次点击，写完字随手一点就误触发。
+let tapDown=null, lastTap=null;
+canvas.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch'){tapDown=null;return;}
+  tapDown={x:e.clientX,y:e.clientY,t:performance.now()};
+},true);
+canvas.addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch'||!tapDown)return;
+  const moved=Math.hypot(e.clientX-tapDown.x,e.clientY-tapDown.y);
+  const held=performance.now()-tapDown.t;
+  const wasTap=(moved<12&&held<320);
+  tapDown=null;
+  if(!wasTap){lastTap=null;return;}
+  const now=performance.now();
+  if(lastTap&&now-lastTap.t<420&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<40){
+    lastTap=null;
+    tryEnterImgDrag(e.clientX,e.clientY);
+  }else{
+    lastTap={x:e.clientX,y:e.clientY,t:now};
+  }
+},true);
+canvas.addEventListener('pointerleave',()=>{
+  if(activePointerId===null){cursorX=-100;cursorY=-100;redrawGrid();}
+});
+
+// 触摸监听必须绑在 .canvas-wrap 而不是 #canvas：
+// #objLayer(z=3) 与 #canvas(z=2) 是兄弟节点，文字/公式/函数图像都是 .objLayer 的子元素。
+// 手指落在这些对象上时，事件冒泡路径是 对象→#objLayer→.canvas-wrap→…，**不经过 #canvas**，
+// 绑在 #canvas 上的捏合监听就永远收不到 → 在图像/文字上双指缩放完全失效，
+// 图像也不会跟着缩放（表现成"错位 + 空白"）。
+canvasWrap.addEventListener('touchstart',e=>{
+  if(e.touches.length>=2){e.preventDefault();onDown(e);}
+},{passive:false});
+canvasWrap.addEventListener('touchmove',e=>{
+  if(e.touches.length>=2&&pinchStartDist>0){e.preventDefault();onMove(e);}
+},{passive:false});
+canvasWrap.addEventListener('touchend',e=>{
+  if(e.touches.length!==0)return;          // 还有手指按着，捏合继续
+  if(pinching){
+    pinching=false;pinchStartDist=0;
+    redrawPlotsCrisp();                    // 缩放过：函数图像按新尺寸重绘
+    return;
+  }
+  pinchStartDist=0;
+  if(drawing)onUp();
+});
+canvasWrap.addEventListener('touchcancel',()=>{
+  pinching=false;pinchStartDist=0;
+  if(drawing)onUp();
+});
+
+canvasWrap.addEventListener('wheel',e=>{
+  e.preventDefault();
+  setTimeout(redrawPlotsCrisp,0);   // 滚轮缩放后同样按新尺寸重绘函数图像
+  const r=canvas.getBoundingClientRect();
+  // 鼠标相对画布的屏幕坐标
+  const mx=e.clientX-r.left;
+  const my=e.clientY-r.top;
+  // 缩放前鼠标位置对应的世界坐标
+  const wx=(mx-offsetX)/scale;
+  const wy=(my-offsetY)/scale;
+  // 改缩放
+  const newScale=Math.max(0.3,Math.min(5,scale*(e.deltaY>0?0.9:1.1)));
+  // 反算出新的 offset，让同一个世界坐标仍然落在鼠标下
+  offsetX=mx-wx*newScale;
+  offsetY=my-wy*newScale;
+  scale=newScale;
+  redrawAll();
+},{passive:false});
+
+// ============ 清空 / 保存 ============
+document.getElementById('clearTool').onclick=()=>{
+  pushUndo();
+  const d=window.devicePixelRatio||1;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.scale(d,d);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  bctx.clearRect(0,0,buffer.width,buffer.height);
+  offsetX=0;offsetY=0;scale=1;
+  redrawAll();
+};
+// 保存为 PNG：按「屏幕实际看到的样子」合成，包含图片 / 笔迹 / 文字 / 公式 / 函数图像。
+// 之前的版本只导出了笔迹层，图片和文字全丢，这是 1.0 前必须修的。
+document.getElementById('saveBtn').onclick=async()=>{
+  const S=2;   // 2 倍分辨率导出
+  const wrapR=canvasWrap.getBoundingClientRect();
+  const tmp=document.createElement('canvas');
+  tmp.width=Math.round(wrapR.width*S);
+  tmp.height=Math.round(wrapR.height*S);
+  const tctx=tmp.getContext('2d');
+  tctx.fillStyle='#FFFFFF';
+  tctx.fillRect(0,0,tmp.width,tmp.height);
+
+  // 元素在屏幕上的位置 → 导出画布坐标
+  const rel=el=>{
+    const b=el.getBoundingClientRect();
+    return{x:(b.left-wrapR.left)*S,y:(b.top-wrapR.top)*S,w:b.width*S,h:b.height*S};
+  };
+
+  // ① 图片层（z=0，在笔迹下面）
+  document.querySelectorAll('#imgLayer .img-obj').forEach(el=>{
+    const img=el.querySelector('img');
+    if(!img||!img.naturalWidth)return;
+    const g=rel(el);
+    try{tctx.drawImage(img,g.x,g.y,g.w,g.h);}catch(_){}
+  });
+
+  // ② 笔迹层（#canvas 已经是当前视图渲染好的结果，整块拉伸即可）
+  const inkImg=new Image();
+  await new Promise(res=>{inkImg.onload=res;inkImg.onerror=res;inkImg.src=canvas.toDataURL();});
+  try{tctx.drawImage(inkImg,0,0,tmp.width,tmp.height);}catch(_){}
+
+  // ③ 对象层（文字 / 公式 / 函数图像）
+  //    画布上的对象是 DOM，没法直接截图，只能用等价方式重绘：
+  //    函数图像和图片有内层 canvas/img 可以 drawImage，文字和公式用 fillText。
+  const objEls=[...document.querySelectorAll('#objLayer .obj, #imgLayer .plot-obj')];
+  for(const el of objEls){
+    const g=rel(el);
+    // 函数图像：内层就是 canvas，直接画
+    if(el.classList.contains('plot-obj')){
+      const cvEl=el.querySelector('canvas');
+      if(cvEl)try{tctx.drawImage(cvEl,g.x,g.y,g.w,g.h);}catch(_){}
+      continue;
+    }
+    // 文字：按实际字号重绘
+    if(el.classList.contains('text-obj')){
+      const inner=el.querySelector('.txt-inner');
+      if(!inner)continue;
+      const cs=getComputedStyle(el);
+      const fs=parseFloat(cs.fontSize)*S;
+      tctx.font=cs.fontWeight+' '+fs+'px '+cs.fontFamily;
+      tctx.fillStyle=el.dataset.color||cs.color||'#1D1B20';
+      tctx.textBaseline='top';
+      const lines=(inner.textContent||'').split('\n');
+      const lh=fs*(parseFloat(cs.lineHeight)/parseFloat(cs.fontSize)||1.45);
+      lines.forEach((ln,i)=>{tctx.fillText(ln,g.x+6*S,g.y+4*S+i*lh);});
+      continue;
+    }
+    // 公式：MathLive 渲染在 shadow DOM 里，取 latex 转成可读文本重绘
+    if(el.classList.contains('math-obj')){
+      const mf=el.querySelector('math-field');
+      const txt=mf?(mf.value||''):'';
+      if(!txt)continue;
+      const fs=parseFloat(el.dataset.fontSize||'18')*scale*S;
+      tctx.font=fs+'px "KaTeX_Main","Times New Roman",serif';
+      tctx.fillStyle=el.dataset.color||cs2Color(el)||'#1D1B20';
+      tctx.textBaseline='top';
+      tctx.fillText(txt,g.x+8*S,g.y+6*S);
+    }
+  }
+  function cs2Color(el){return getComputedStyle(el).color;}
+
+  const a=document.createElement('a');
+  const title=(noteTitle.value||'未命名笔记').trim();
+  const now=new Date();
+  const ds=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0')
+    +'_'+String(now.getHours()).padStart(2,'0')+'-'+String(now.getMinutes()).padStart(2,'0');
+  a.download=title+'_'+ds+'.png';
+  a.href=tmp.toDataURL('image/png');
+  a.click();
+  toast('已导出 PNG（含图片/文字/公式/图像）');
+};
+// ============ 笔记管理 ============
+const NOTES_KEY='hm_notes_v1';
+let notes=[];              // [{id,title,updated,thumb?}]
+let currentNoteId=null;
+
+function loadNotes(){
+  try{
+    const raw=localStorage.getItem(NOTES_KEY);
+    notes=raw?JSON.parse(raw):[];
+  }catch(_){notes=[];}
+  if(!Array.isArray(notes))notes=[];
+  renderNotes();
+}
+function saveNotes(){
+  try{localStorage.setItem(NOTES_KEY,JSON.stringify(notes));}catch(_){}
+}
+function noteIconSvg(){
+  return '<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+}
+function fmtTime(ts){
+  if(!ts)return '';
+  const d=new Date(ts),now=new Date();
+  const same=d.toDateString()===now.toDateString();
+  if(same)return '今天 '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+  return (d.getMonth()+1)+'月'+d.getDate()+'日';
+}
+let noteQuery='';   // 搜索关键词
+
+function renderNotes(){
+  const list=document.getElementById('noteList');
+  const empty=document.getElementById('noteEmpty');
+  const title=document.getElementById('noteGroupTitle');
+  if(!list)return;
+  list.innerHTML='';
+
+  // 搜索过滤：按标题匹配（大小写不敏感）
+  const q=noteQuery.trim().toLowerCase();
+  const shown=q?notes.filter(n=>String(n.title||'未命名笔记').toLowerCase().includes(q)):notes;
+
+  if(notes.length===0){
+    if(empty)empty.classList.add('show');
+    if(title)title.textContent='我的笔记';
+    return;
+  }
+  if(empty)empty.classList.remove('show');
+  if(title)title.textContent=q?('搜索「'+noteQuery.trim()+'」：'+shown.length+' 条'):('我的笔记（'+notes.length+'）');
+
+  if(q&&shown.length===0){
+    const none=document.createElement('div');
+    none.style.cssText='padding:18px 12px;font-size:12.5px;color:var(--text-3);text-align:center';
+    none.textContent='没有匹配的笔记';
+    list.appendChild(none);
+    return;
+  }
+
+  shown.forEach(n=>{
+    const el=document.createElement('div');
+    el.className='note-item'+(n.id===currentNoteId?' active':'');
+    el.dataset.id=n.id;
+    el.innerHTML='<div class="ni">'+noteIconSvg()+'</div>'+
+      '<div class="nt"><div class="tt"></div><div class="inf"></div></div>'+
+      '<button class="note-del" title="删除笔记">'+
+        '<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/>'+
+        '<path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>'+
+      '</button>';
+    el.querySelector('.tt').textContent=n.title||'未命名笔记';
+    el.querySelector('.inf').textContent=fmtTime(n.updated);
+    el.onclick=()=>switchNote(n.id);
+    const del=el.querySelector('.note-del');
+    del.onclick=ev=>{
+      ev.stopPropagation();
+      deleteNote(n.id,n.title||'未命名笔记');
+    };
+    list.appendChild(el);
+  });
+}
+
+// 删除笔记
+function deleteNote(id,name){
+  if(!confirm('删除笔记「'+name+'」？此操作不可恢复。'))return;
+  if(id===currentNoteId)flushCanvasSave();
+  const idx=notes.findIndex(x=>x.id===id);
+  if(idx<0)return;
+  notes.splice(idx,1);
+  saveNotes();
+
+  if(id===currentNoteId){
+    // 删的是当前笔记：切到下一篇，或清空
+    currentNoteId=null;
+    if(notes.length>0){
+      currentNoteId=notes[0].id;
+      noteTitle.value=notes[0].title||'未命名笔记';
+      loadCanvasFromNote(notes[0]);
+    }else{
+      noteTitle.value='未命名笔记';
+      clearAllObjects();
+    }
+  }
+  renderNotes();
+  toast('已删除笔记');
+}
+
+// ============ 笔记库（启动入口） ============
+const libScreen=document.getElementById('libScreen');
+const launchScreen=document.getElementById('launchScreen');
+const libGrid=document.getElementById('libGrid');
+const libEmpty=document.getElementById('libEmpty');
+
+// 旧笔记没有 created 字段时，用 updated 兜底，保证排序稳定
+function noteCreated(n){
+  return Number(n&&(n.created||n.updated))||0;
+}
+
+// 把一篇笔记的笔迹画成缩略图（矢量重放，等比适配）
+// 存储格式 {m,b,c,s,a,p:[[x,y,w],…]} 与内存格式 {mode,brush,…,pts:[{x,y,w}]} 字段名不同，
+// 这里统一转成内存格式再画（缩略图曾经因为字段名不匹配一直画不出来）。
+function decodeStoredStroke(d){
+  if(d&&Array.isArray(d.pts))return d;              // 已是内存格式
+  return{
+    mode:d.m,brush:d.b,color:d.c,size:d.s,alpha:d.a,
+    pts:(d.p||[]).map(q=>({x:q[0],y:q[1],w:q[2]}))
+  };
+}
+
+function drawThumb(canvasEl,noteData){
+  const raw=noteData||[];
+  if(!raw.length)return false;
+  const strokesArr=raw.map(decodeStoredStroke);
+  // 先求世界坐标包围盒
+  let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,any=false;
+  for(const st of strokesArr){
+    for(const q of (st.pts||[])){
+      any=true;
+      if(q.x<x0)x0=q.x; if(q.x>x1)x1=q.x;
+      if(q.y<y0)y0=q.y; if(q.y>y1)y1=q.y;
+    }
+  }
+  if(!any)return false;
+  const pad=6;
+  const bw=Math.max(1,x1-x0), bh=Math.max(1,y1-y0);
+  const W=canvasEl.width, H=canvasEl.height;
+  const s=Math.min((W-pad*2)/bw,(H-pad*2)/bh);
+  const ox=(W-bw*s)/2 - x0*s;
+  const oy=(H-bh*s)/2 - y0*s;
+  const c2=canvasEl.getContext('2d');
+  c2.setTransform(1,0,0,1,0,0);
+  c2.clearRect(0,0,W,H);
+  c2.save();
+  c2.translate(ox,oy);
+  c2.scale(s,s);
+  for(const st of strokesArr){
+    if(st.mode==='eraser'){
+      c2.save();
+      c2.globalCompositeOperation='destination-out';
+      c2.lineWidth=st.size;c2.lineCap='round';c2.lineJoin='round';
+      const pts=st.pts||[];
+      if(pts.length>=2){
+        c2.beginPath();c2.moveTo(pts[0].x,pts[0].y);
+        for(let i=1;i<pts.length;i++)c2.lineTo(pts[i].x,pts[i].y);
+        c2.stroke();
+      }
+      c2.restore();
+    }else{
+      renderStroke(c2,st);
+    }
+  }
+  c2.restore();
+  return true;
+}
+
+// 渲染笔记卡片（从左上角按行排开）
+function renderLibrary(){
+  if(!libGrid)return;
+  libGrid.innerHTML='';
+  const list=notes.slice().sort((a,b)=>noteCreated(b)-noteCreated(a));
+
+  if(!list.length){
+    if(libEmpty)libEmpty.classList.add('show');
+    return;
+  }
+  if(libEmpty)libEmpty.classList.remove('show');
+
+  list.forEach(n=>{
+    const card=document.createElement('div');
+    card.className='lib-card';
+    card.dataset.id=n.id;
+
+    const thumb=document.createElement('div');
+    thumb.className='lib-thumb';
+    const tcv=document.createElement('canvas');
+    const CW=380,CH=240;   // 2x 于 CSS 尺寸，保证清晰
+    tcv.width=CW;tcv.height=CH;
+    tcv.style.width='100%';tcv.style.height='100%';
+    const ok=drawThumb(tcv,n.strokes);
+    if(ok){
+      thumb.appendChild(tcv);
+    }else{
+      const ph=document.createElement('div');
+      ph.className='ph';
+      ph.innerHTML='<svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>';
+      thumb.appendChild(ph);
+    }
+    card.appendChild(thumb);
+
+    const meta=document.createElement('div');
+    meta.className='lib-meta';
+    const t=document.createElement('div');
+    t.className='t';
+    t.textContent=n.title||'未命名笔记';
+    const d=document.createElement('div');
+    d.className='d';
+    d.textContent=fmtTime(n.updated);
+    meta.appendChild(t);meta.appendChild(d);
+    card.appendChild(meta);
+
+    const del=document.createElement('button');
+    del.className='lib-del';
+    del.title='删除笔记';
+    del.innerHTML='<svg viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>';
+    del.addEventListener('pointerdown',ev=>ev.stopPropagation());
+    del.onclick=ev=>{
+      ev.stopPropagation();
+      if(!confirm('删除笔记「'+(n.title||'未命名笔记')+'」？此操作不可恢复。'))return;
+      const idx=notes.findIndex(x=>x.id===n.id);
+      if(idx<0)return;
+      const wasCurrent=(n.id===currentNoteId);
+      notes.splice(idx,1);
+      saveNotes();
+      currentNoteId=wasCurrent?null:currentNoteId;
+      renderLibrary();
+      renderNotes();
+      toast('已删除笔记');
+    };
+
+    card.onclick=()=>openNote(n.id);
+    libGrid.appendChild(card);
+  });
+}
+
+// 打开某篇笔记（从笔记库进入编辑器）
+function openNote(id){
+  const n=notes.find(x=>x.id===id);
+  if(!n)return;
+  if(currentNoteId&&currentNoteId!==id){
+    flushCanvasSave();
+    saveCurrentNote();
+  }
+  currentNoteId=id;
+  noteTitle.value=n.title||'未命名笔记';
+  loadCanvasFromNote(n);
+  renderNotes();
+  renderLibrary();
+  hideScreens();
+}
+
+function hideScreens(){
+  if(libScreen)libScreen.classList.remove('show');
+  if(launchScreen)launchScreen.classList.remove('show');
+  resizeCanvas();
+}
+
+function showLibrary(){
+  flushCanvasSave();
+  saveCurrentNote();
+  renderLibrary();
+  if(launchScreen)launchScreen.classList.remove('show');
+  if(libScreen)libScreen.classList.add('show');
+}
+
+function showLaunchIfEmpty(){
+  if(notes.length===0){
+    if(libScreen)libScreen.classList.remove('show');
+    if(launchScreen)launchScreen.classList.add('show');
+    return true;
+  }
+  return false;
+}
+
+// 切换笔记
+function switchNote(id){
+  if(id===currentNoteId)return;
+  flushCanvasSave();          // 先把当前页画布存下来再切
+  saveCurrentNote();
+  currentNoteId=id;
+  const n=notes.find(x=>x.id===id);
+  if(!n)return;
+  noteTitle.value=n.title||'未命名笔记';
+  loadCanvasFromNote(n);        // 恢复这篇笔记的墨迹 + 对象 + 视图
+  renderNotes();
+  toast('已切换到「'+(n.title||'未命名笔记')+'」');
+}
+
+// 保存当前笔记的标题和时间
+function saveCurrentNote(){
+  if(!currentNoteId)return;
+  const n=notes.find(x=>x.id===currentNoteId);
+  if(!n)return;
+  n.title=(noteTitle.value||'').trim()||'未命名笔记';
+  n.updated=Date.now();
+  saveNotes();
+}
+
+// ===== 画布内容持久化 =====
+// 之前只存标题和时间，切笔记/重开 App 内容全没了。现在把
+// ① 墨迹（canvas 位图）② 对象（文字/公式/图像）③ 视图（平移缩放）都存进笔记。
+// 用防抖避免每画一笔就写 localStorage。
+let canvasSaveTimer=null;
+function markCanvasDirty(){
+  clearTimeout(canvasSaveTimer);
+  canvasSaveTimer=setTimeout(saveCanvasToNote,900);
+}
+// 切笔记/后台/关闭前必须立即落盘，否则防抖还没到就切走 = 丢内容
+function flushCanvasSave(){
+  if(canvasSaveTimer){clearTimeout(canvasSaveTimer);canvasSaveTimer=null;}
+  saveCanvasToNote();
+}
+function saveCanvasToNote(){
+  if(!currentNoteId)return;
+  const n=notes.find(x=>x.id===currentNoteId);
+  if(!n)return;
+  const view={x:offsetX,y:offsetY,s:scale};
+  const objs=serializeObjs();
+  // 矢量存储：比 PNG 小得多，且不绑定缩放级别
+  const data=strokes.map(st=>({
+    m:st.mode,b:st.brush,c:st.color,s:st.size,a:st.alpha,
+    p:st.pts.map(q=>[Math.round(q.x*100)/100,Math.round(q.y*100)/100,Math.round(q.w*100)/100])
+  }));
+  try{
+    n.strokes=data;
+    n.objs=objs;
+    n.view=view;
+    n.updated=Date.now();
+    // 新格式写入后，旧 PNG 字段不再需要（legacyInk 已并入 strokes 的场景）
+    if(!legacyInk)n.ink=null;
+    saveNotes();
+  }catch(e){
+    try{
+      n.strokes=data;n.objs=objs;n.view=view;
+      saveNotes();
+      toast('存储空间不足，已保存笔迹与内容');
+    }catch(_){}
+  }
+}
+// 从笔记记录恢复画布
+function loadCanvasFromNote(n){
+  clearAllObjects();                       // 清空并重置视图/撤销栈
+  const v=(n&&n.view)||{x:0,y:0,s:1};
+  offsetX=v.x||0;offsetY=v.y||0;scale=v.s||1;
+  // 矢量笔迹
+  if(n&&Array.isArray(n.strokes)&&n.strokes.length){
+    strokes=n.strokes.map(d=>({
+      mode:d.m,brush:d.b,color:d.c,size:d.s,alpha:d.a,
+      pts:(d.p||[]).map(q=>({x:q[0],y:q[1],w:q[2]}))
+    }));
+  }
+  if(n&&n.objs&&n.objs.length)restoreObjs(n.objs);
+  // 旧版本笔记：PNG 位图垫在最底层，保证老内容不丢
+  if(n&&n.ink){
+    const img=new Image();
+    img.onload=()=>{legacyInk=img;redrawAll();};
+    img.onerror=()=>redrawAll();
+    img.src=n.ink;
+  }else{
+    redrawAll();
+  }
+}
+
+// 清空画布上所有对象
+function clearAllObjects(){
+  const ol=document.getElementById('objLayer');
+  if(ol)ol.innerHTML='';
+  const il=document.getElementById('imgLayer');
+  if(il)il.innerHTML='';
+  selectObj(null);
+  const d=window.devicePixelRatio||1;
+  strokes=[];curStroke=null;legacyInk=null;dragInkGroup=null;
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.scale(d,d);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  bctx.clearRect(0,0,buffer.width,buffer.height);
+  offsetX=0;offsetY=0;scale=1;
+  undoStack=[];redoStack=[];
+  updateUndoRedo();
+  redrawAll();
+}
+
+// 新建笔记
+// 新笔记的默认名称 = 创建时间
+function noteDefaultTitle(ts){
+  const d=new Date(ts||Date.now());
+  const p2=n=>String(n).padStart(2,'0');
+  return (d.getMonth()+1)+'月'+d.getDate()+'日 '+p2(d.getHours())+':'+p2(d.getMinutes());
+}
+
+function createNote(){
+  flushCanvasSave();          // 新建会清空画布，先存好上一页
+  saveCurrentNote();
+  const now=Date.now();
+  const id='n'+now.toString(36)+Math.random().toString(36).slice(2,5);
+  const title=noteDefaultTitle(now);
+  const note={id,title,created:now,updated:now};
+  notes.unshift(note);
+  saveNotes();
+  currentNoteId=id;
+  noteTitle.value=title;
+  clearAllObjects();          // 新笔记从空白开始
+  renderNotes();
+  renderLibrary();            // 库里立刻能看到这张新卡片
+  hideScreens();              // 直接进入编辑器
+  toast('已创建「'+title+'」');
+  return note;
+}
+
+// 侧边栏「+」
+document.getElementById('newNoteBtn').onclick=()=>{
+  createNote();
+};
+document.getElementById('firstNoteBtn').onclick=()=>createNote();
+// 笔记库右上角「新建」
+document.getElementById('libNewBtn').onclick=()=>createNote();
+// 首次启动屏正中的「新建笔记」
+document.getElementById('launchNewBtn').onclick=()=>createNote();
+// 顶栏「返回笔记库」
+document.getElementById('backToLibBtn').onclick=()=>showLibrary();
+
+// 标题改动时更新笔记名
+noteTitle.addEventListener('input',()=>{
+  if(!currentNoteId)return;
+  const n=notes.find(x=>x.id===currentNoteId);
+  if(!n)return;
+  n.title=(noteTitle.value||'').trim()||'未命名笔记';
+  n.updated=Date.now();
+  saveNotes();
+  // 只更新列表里的文字，不重建（避免输入卡顿）
+  const item=document.querySelector('.note-item[data-id="'+currentNoteId+'"] .tt');
+  if(item)item.textContent=n.title;
+  const grp=document.getElementById('noteGroupTitle');
+  if(grp)grp.textContent='我的笔记（'+notes.length+'）';
+});
+
+// 「更多」：显示关于面板（之前是 alert('更多设置') 占位，1.0 不能留着）
+document.getElementById('moreBtn').onclick=e=>{
+  e.stopPropagation();
+  const old=document.getElementById('aboutPanel');
+  if(old){old.remove();return;}
+  const pop=document.createElement('div');
+  pop.id='aboutPanel';
+  pop.style.cssText='position:fixed;right:14px;top:96px;z-index:1000;width:250px;'
+    +'background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;'
+    +'box-shadow:0 8px 32px rgba(0,0,0,.16);font-size:13px;color:var(--text);line-height:1.8';
+  pop.innerHTML='<div style="font-size:15px;font-weight:600;margin-bottom:6px">亡灵数学画板</div>'
+    +'<div style="font-size:11.5px;color:var(--text-3);margin-bottom:10px">v1.0</div>'
+    +'<div style="font-size:12px;color:var(--text-2)">'
+    +'单指 / 笔：书写<br>'
+    +'双指：平移 · 缩放<br>'
+    +'双击对象：编辑 · 拖动<br>'
+    +'选中图片后四角可缩放'
+    +'</div>';
+  document.body.appendChild(pop);
+  const close=ev=>{
+    if(!pop.contains(ev.target)&&ev.target!==e.currentTarget){
+      pop.remove();
+      document.removeEventListener('pointerdown',close,true);
+    }
+  };
+  setTimeout(()=>document.addEventListener('pointerdown',close,true),0);
+};
+document.getElementById('searchNoteBtn').onclick=()=>document.getElementById('searchInput').focus();
+// 搜索框：输入即过滤笔记列表
+const searchInputEl=document.getElementById('searchInput');
+if(searchInputEl){
+  searchInputEl.addEventListener('input',()=>{
+    noteQuery=searchInputEl.value||'';
+    renderNotes();
+  });
+  searchInputEl.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){searchInputEl.value='';noteQuery='';renderNotes();searchInputEl.blur();}
+  });
+}
+
+// 初始化：加载笔记，没有则显示空状态
+loadNotes();
+// 启动不再自动进编辑器：有笔记先进「笔记库」让用户选，没有则进首次启动屏。
+// currentNoteId 保持 null，等用户点卡片时再由 openNote() 设置。
+currentNoteId=null;
+noteTitle.value='未命名笔记';
+renderNotes();
+renderLibrary();
+if(notes.length>0){
+  libScreen.classList.add('show');
+  launchScreen.classList.remove('show');
+}else{
+  launchScreen.classList.add('show');
+  libScreen.classList.remove('show');
+}
+
+// 笔记列表点击
+// 分组折叠
+document.querySelectorAll('.np-group-head').forEach(h=>{
+  h.onclick=()=>h.parentElement.classList.toggle('open');
+});
+
+// 快捷键
+document.addEventListener('keydown',e=>{
+  if(e.ctrlKey&&e.key==='z'){e.preventDefault();undo();}
+  else if(e.ctrlKey&&e.key==='y'){e.preventDefault();redo();}
+});
+
+// ============ 文字 / 图片对象系统 ============
+const objLayer=document.getElementById('objLayer');
+const addBtn=document.getElementById('addBtn');
+const imageFile=document.getElementById('imageFile');
+let selectedObj=null;
+let insertMode=null;   // null | 'place'（等待用户点画布选位置）
+let pendingInsertPos=null;   // {x,y} 世界坐标，用户点画布选定的插入点
+
+// 坐标换算：世界坐标 <-> 屏幕坐标（考虑 offset/scale）
+function worldToScreen(wx,wy){return{x:wx*scale+offsetX,y:wy*scale+offsetY};}
+function screenToWorld(sx,sy){return{x:(sx-offsetX)/scale,y:(sy-offsetY)/scale};}
+
+// 对象右下角定位用的世界坐标
+function placeObj(el,wx,wy){
+  const s=worldToScreen(wx,wy);
+  el.style.left=s.x+'px';
+  el.style.top=s.y+'px';
+  el.dataset.wx=wx;
+  el.dataset.wy=wy;
+}
+
+// 视图变化时同步所有对象位置与缩放
+function syncObjs(){
+  document.querySelectorAll('#objLayer .obj, #imgLayer .obj').forEach(el=>{
+    const wx=parseFloat(el.dataset.wx),wy=parseFloat(el.dataset.wy);
+    const s=worldToScreen(wx,wy);
+    el.style.left=s.x+'px';
+    el.style.top=s.y+'px';
+    const baseScale=parseFloat(el.dataset.baseScale||'1');
+    const sc=scale*baseScale;
+    if(el.classList.contains('text-obj')){
+      el.style.fontSize=(parseFloat(el.dataset.fontSize||'18')*sc)+'px';
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
+    }else if(el.classList.contains('img-obj')){
+      const img=el.querySelector('img');
+      if(img&&el.dataset.w){
+        el.style.width=(parseFloat(el.dataset.w)*sc)+'px';
+        img.style.width='100%';
+        // 自由拉伸模式下高度也要跟着世界坐标走，否则重绘后被冲回等比高度
+        if(el.dataset.freeRatio==='1'&&el.dataset.h){
+          el.style.height=(parseFloat(el.dataset.h)*sc)+'px';
+          img.style.height='100%';
+        }else{
+          el.style.height='auto';
+          img.style.height='auto';
+        }
+      }
+    }else if(el.classList.contains('math-obj')){
+      el.style.fontSize=(parseFloat(el.dataset.fontSize||'18')*sc)+'px';
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
+    }else if(el.classList.contains('plot-obj')){
+      if(el.dataset.w){
+        el.style.width=(parseFloat(el.dataset.w)*sc)+'px';
+        el.style.height=(parseFloat(el.dataset.h||260)*sc)+'px';
+        // 内层 canvas 必须跟着容器走：drawPlotToCanvas 会写死行内 px 宽高，
+        // 优先级高于 CSS 的 width:100%。不覆盖的话，捏合缩小后容器变成 114px、
+        // canvas 还是 380px → 溢出容器，看着就是"错位 + 一片空白"。
+        const cvEl=el.querySelector('canvas');
+        if(cvEl){cvEl.style.width='100%';cvEl.style.height='100%';}
+      }
+    }
+  });
+}
+
+// 选中 / 取消选中
+// 图片层是否提到画布之上：有图片被选中/拖动/缩放时必须提起来，
+// 否则 z=2 的画布会吃掉所有指针事件。
+function raiseImgLayer(on){
+  const il=document.getElementById('imgLayer');
+  if(il)il.classList.toggle('raised',!!on);
+}
+function syncImgLayerRaise(){
+  const o=selectedObj;
+  raiseImgLayer(!!(o&&(o.classList.contains('img-obj')||o.classList.contains('plot-obj'))));
+}
+
+function selectObj(el){
+  if(selectedObj===el){
+    syncImgLayerRaise();
+    return;
+  }
+  if(selectedObj){selectedObj.classList.remove('selected');}
+  selectedObj=el;
+  if(el){
+    el.classList.add('selected');
+    // 选中文字时，颜色面板同步到它的颜色
+    if(el.classList.contains('text-obj')&&el.dataset.color){
+      color=el.dataset.color.toUpperCase();
+      colorSwatch.style.background=el.dataset.color;
+      colorPicker.value=el.dataset.color;
+      document.querySelectorAll('#swatches .swatch-btn').forEach(s=>{
+        s.classList.toggle('sel',s.dataset.color.toUpperCase()===color);
+      });
+    }
+  }
+  syncImgLayerRaise();
+}
+document.addEventListener('pointerdown',e=>{
+  const tg=e.target;
+  if(!tg||typeof tg.closest!=='function')return;
+  if(!tg.closest('.obj')&&!tg.closest('.obj-handle')&&!tg.closest('.obj-del')){
+    // 图片在画布下面：双击进入拖动模式的那一下，event.target 是画布本身。
+    // 如果这里无条件取消选中，图片刚被选中就立刻被取消，永远进不了拖动模式。
+    // 所以落点压着图片对象时直接放行。
+    if(hitImgObjAt(e.clientX,e.clientY))return;
+    selectObj(null);
+    // 点画布空白处：结束文字编辑
+    const editing=objLayer.querySelector('.text-obj.editing');
+    if(editing&&!tg.closest('.text-obj')&&editing._exitEdit) editing._exitEdit();
+    // 结束公式编辑（并同步图像）
+    const mathEditing=objLayer.querySelector('.math-obj.editing');
+    if(mathEditing&&!tg.closest('.math-obj')&&mathEditing._exitMathEdit) mathEditing._exitMathEdit();
+  }
+},true);
+
+// ---- 文本框 ----
+function createTextObj(wx,wy,text,opts){
+  const el=document.createElement('div');
+  el.className='obj text-obj';
+  el.dataset.baseScale='1';
+  el.dataset.fontSize=(opts&&opts.fontSize)||18;
+  el.dataset.color=(opts&&opts.color)||'#1D1B20';   // 文字颜色（每个对象独立）
+  if(opts&&opts.width)el.dataset.width=opts.width;
+  placeObj(el,wx,wy);
+  el.style.color=el.dataset.color;
+
+  // 内层承载文字内容，手柄/删除按钮挂在外层，互不破坏
+  const inner=document.createElement('div');
+  inner.className='txt-inner';
+  inner.textContent=text||'';
+  el.appendChild(inner);
+
+  el.style.fontSize=(parseFloat(el.dataset.fontSize)*scale)+'px';
+  if(el.dataset.width)el.style.width=(parseFloat(el.dataset.width)*scale)+'px';
+
+  objLayer.appendChild(el);
+  attachObjBehavior(el,'text');
+  return el;
+}
+
+// ---- 图片对象 ----
+function createImageObj(wx,wy,src,baseScale){
+  const el=document.createElement('div');
+  el.className='obj img-obj';
+  el.dataset.baseScale=baseScale||1;
+  placeObj(el,wx,wy);
+  const img=document.createElement('img');
+  // 高清晰度渲染
+  img.decoding='sync';
+  img.style.imageRendering='auto';
+  img.src=src;
+  img.onload=()=>{
+    const wrapW=canvasWrap.getBoundingClientRect().width;
+    const worldMax=(wrapW*0.6)/scale;
+    const naturalW=img.naturalWidth/scale;
+    const w=Math.min(worldMax,naturalW,420);
+    // 记录原始宽高比，缩放时按比例
+    el.dataset.w=w.toFixed(1);
+    el.dataset.ratio=(img.naturalHeight/img.naturalWidth).toFixed(4);
+    el.dataset.freeRatio='1';   // 默认自由拉伸：四角随意改宽高，四边中点单方向拉
+    el.style.width=(w*scale*parseFloat(el.dataset.baseScale||1))+'px';
+    img.style.width='100%';
+    img.style.height='auto';
+  };
+  el.appendChild(img);
+  // 挂到图片层（在画笔下方），这样可以用画笔在图片上标注
+  document.getElementById('imgLayer').appendChild(el);
+  attachObjBehavior(el,'image');
+  // 双击图片：进入可调节状态（显示四角手柄 + 删除按钮）
+  el.addEventListener('dblclick',ev=>{
+    ev.stopPropagation();
+    selectObj(el);
+    toast('可拖动四角调整大小，点空白处退出');
+  });
+  return el;
+}
+
+// ---- 通用的拖动 / 缩放手柄 ----
+function attachObjBehavior(el,kind){
+  // 手柄和删除按钮挂在 el 上，但文字框的编辑内容放在独立的 .txt-inner 里，
+  // 这样编辑文字不会破坏手柄/删除按钮的结构。
+  function mountHandles(host){
+    // 四角手柄所有对象都有；图片额外挂四边中点手柄，可单方向拉宽/拉高
+    const positions=kind==='image'?['tl','tr','bl','br','t','b','l','r']:['tl','tr','bl','br'];
+    positions.forEach(pos=>{
+      const h=document.createElement('div');
+      h.className='obj-handle '+pos;
+      h.dataset.pos=pos;
+      host.appendChild(h);
+      h.addEventListener('pointerdown',ev=>startResize(ev,el,pos));
+      h.addEventListener('click',ev=>ev.stopPropagation());
+    });
+    const del=document.createElement('button');
+    del.className='obj-del';
+    del.innerHTML='×';
+    del.title='删除';
+    host.appendChild(del);
+    del.addEventListener('pointerdown',ev=>ev.stopPropagation());
+    del.addEventListener('click',ev=>{
+      ev.stopPropagation();
+      // 不弹确认：删除有 pushUndo 兜底，误删可撤销
+      pushUndo();el.remove();selectObj(null);
+    });
+    // 函数图像默认带求导按钮（函数标签的按钮在插入时按需补挂）
+    if(kind==='plot')addDerivButton(host);
+  }
+  mountHandles(el);
+
+  el.addEventListener('pointerdown',ev=>{
+    if(ev.target.classList.contains('obj-handle')||ev.target.classList.contains('obj-del')||ev.target.classList.contains('obj-deriv'))return;
+    // 手势分工：笔（pointerType==='pen'）永远只写字，不拖动对象。
+    // 对象层 z=3 盖住画布 z=2，笔落在对象上会被 startDrag 抢走 → 笔画不出来。
+    // 这里把事件转交画布，并让画布捕获指针，后续 move/up 才能连续。
+    if(ev.pointerType==='pen'&&(mode==='pen'||mode==='highlighter'||mode==='eraser')){
+      forwardPenToCanvas(ev);
+      return;
+    }
+    // 如果正在编辑这个文字框，不要把点击当成拖动（让光标定位正常工作）
+    // 编辑状态下：如果点的是文字内容本身，让光标正常定位（不拖动）；
+    // 如果点的是边框/空白区，退出编辑并开始拖动。
+    if(kind==='text'&&el.classList.contains('editing')){
+      const innerEl=el.querySelector('.txt-inner');
+      if(innerEl&&innerEl.contains(ev.target)) return;
+      el._exitEdit&&el._exitEdit();
+    }
+    // 公式编辑中：点 math-field 内部让光标定位，不拖动
+    if(kind==='math'&&el.classList.contains('editing')){
+      if(ev.target.tagName==='MATH-FIELD'||el._mathField&&el._mathField.contains(ev.target)) return;
+      if(el._exitMathEdit)el._exitMathEdit();
+      el.classList.remove('editing');
+      el._mathField&&el._mathField.setAttribute('read-only','');
+    }
+    // 图片：单击只拖动，不显示手柄；双击才进入可调节状态
+    if(kind!=='image'||el.classList.contains('selected')){
+      selectObj(el);
+    }
+    startDrag(ev,el);
+  });
+  if(kind==='text'){
+    const inner=el.querySelector('.txt-inner');
+
+    const enterEdit=()=>{
+      if(el.classList.contains('editing'))return;
+      el.classList.add('editing');
+      inner.setAttribute('contenteditable','true');
+      inner.focus();
+      const r=document.createRange();r.selectNodeContents(inner);r.collapse(false);
+      const s=window.getSelection();s.removeAllRanges();s.addRange(r);
+    };
+    const exitEdit=()=>{
+      if(!el.classList.contains('editing'))return;
+      el.classList.remove('editing');
+      inner.setAttribute('contenteditable','false');
+      const wpx=el.getBoundingClientRect().width;
+      el.dataset.width=(wpx/scale).toFixed(1);
+      // 若这是函数文字标签（带 linkId），退出编辑后让关联图像跟着重绘
+      if(el.dataset.linkId)syncLinkedPlots(el);
+    };
+
+    el.addEventListener('dblclick',ev=>{ev.stopPropagation();enterEdit();});
+    inner.addEventListener('blur',exitEdit);
+    inner.addEventListener('keydown',ev=>{
+      if(ev.key==='Escape'){ev.preventDefault();inner.blur();exitEdit();}
+    });
+    // 平板：系统不一定把触摸双击派发成 dblclick，自己判定（和图片对象同一套）。
+    // 用 capture 阶段监听，第一下走原逻辑（选中+拖动），第二下进入编辑。
+    let tDown=null,tLast=null;
+    el.addEventListener('pointerdown',ev=>{
+      if(ev.pointerType!=='touch'){tDown=null;return;}
+      if(el.classList.contains('editing'))return;   // 编辑中让光标正常定位
+      tDown={x:ev.clientX,y:ev.clientY,t:performance.now()};
+    },true);
+    el.addEventListener('pointerup',ev=>{
+      if(ev.pointerType!=='touch'||!tDown)return;
+      if(el.classList.contains('editing'))return;
+      const moved=Math.hypot(ev.clientX-tDown.x,ev.clientY-tDown.y);
+      const held=performance.now()-tDown.t;
+      const wasTap=(moved<12&&held<320);
+      tDown=null;
+      if(!wasTap){tLast=null;return;}
+      const now=performance.now();
+      if(tLast&&now-tLast.t<420&&Math.hypot(ev.clientX-tLast.x,ev.clientY-tLast.y)<40){
+        tLast=null;
+        // 不 stopPropagation：document 上的 onDragEnd 还得跑（第二下 tap 的
+        // pointerdown 已经 startDrag 了），否则 dragState 泄漏。
+        enterEdit();
+      }else{
+        tLast={x:ev.clientX,y:ev.clientY,t:now};
+      }
+    },true);
+    el._enterEdit=enterEdit;
+    el._exitEdit=exitEdit;
+    el._inner=inner;
+  }
+}
+
+// 笔落在对象上时把整个笔画转交画布。
+// 关键：让 canvas 捕获指针（和 canvas 自己的 pointerdown 一样），
+// 这样后续 move/up 全部走 canvas 已有的监听，不会双重触发 onMove。
+function forwardPenToCanvas(ev){
+  ev.stopPropagation();
+  activePointerId=ev.pointerId;
+  try{canvas.setPointerCapture(ev.pointerId);}catch(_){}
+  onDown(ev);
+}
+
+// ---- 求导：f′ 按钮 ----
+// 挂在函数标签 / 函数图像右上角（删除键左侧），点一下插入导函数文字 + 导函数图像。
+// 同一组绑定 derivOf 链：原函数改了 → 导函数也自动跟着更新（见 syncLinkedPlots）。
+let derivSeq=0;
+function addDerivButton(host){
+  if(host.querySelector('.obj-deriv'))return;
+  const btn=document.createElement('button');
+  btn.className='obj-deriv';
+  btn.innerHTML='f&prime;';
+  btn.title='求导：插入导函数与图像';
+  host.appendChild(btn);
+  btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
+  btn.addEventListener('click',ev=>{ev.stopPropagation();deriveFromEl(host);});
+}
+// 把 "y = x^2" / "x^2" 这类文本拆成 {parsed, varName}
+function parseFuncText(text){
+  const expr=latexToExpr(String(text||''));
+  const parsed=expr.includes('=')?(expr.split('=')[1]||''):expr;
+  if(!parsed.trim())return null;
+  const vars=findVars(parsed);
+  if(vars.length!==1)return null;
+  return {parsed,varName:vars[0]};
+}
+function deriveFromEl(host){
+  // 标签：文本在 .txt-inner；图像：表达式在 dataset.expr
+  const inner=host.querySelector('.txt-inner');
+  let src=null;
+  if(inner)src=parseFuncText(inner.textContent);
+  // 标签是 math 对象时读 MathLive 的 latex
+  if(!src&&host._mathField)src=parseFuncText(host._mathField.value);
+  if(!src&&host.dataset.expr)src={parsed:host.dataset.expr,varName:host.dataset.varName||'x'};
+  if(!src){toast('无法识别函数');return;}
+  let dStr;
+  try{
+    dStr=math.simplify(math.derivative(src.parsed,src.varName)).toString();
+  }catch(e){toast('求导失败：表达式太复杂');return;}
+  if(!isFiniteExpr(dStr)){toast('该函数无法求导');return;}
+  const v=src.varName;
+  // 求导图像复用源图像的 x 范围（标签则借用同组图像的范围）
+  let xmin=-10,xmax=10;
+  const hostPlot=host.classList.contains('plot-obj')?host
+    :document.querySelector('.plot-obj[data-link-id="'+(host.dataset.linkId||'')+'"]');
+  if(hostPlot){xmin=parseFloat(hostPlot.dataset.xmin||'-10');xmax=parseFloat(hostPlot.dataset.xmax||'10');}
+  // 已有导数组则替换重建，避免重复点击堆叠
+  // 组号同时写到函数标签和图像上：改任何一边，导函数都能跟着更新
+  // 找配对的另一半对象：
+  // - 普通函数图像/标签靠 linkId 配对
+  // - 导函数图像没有 linkId，只有 derivOf，就按 derivOf 找配对标签
+  //   （否则从一阶导再求导时，一阶导标签不会纳入新组，高阶导链就断了）
+  const sibling=host.classList.contains('plot-obj')
+    ?(host.dataset.linkId
+        ?document.querySelector('[data-link-id="'+host.dataset.linkId+'"]:not(.plot-obj)')
+        :(host.dataset.derivOf
+            ?document.querySelector('[data-deriv-of="'+host.dataset.derivOf+'"]:not(.plot-obj)')
+            :null))
+    :document.querySelector('.plot-obj[data-link-id="'+(host.dataset.linkId||'')+'"]');
+  const group=(host.dataset.derivGroup||(sibling&&sibling.dataset.derivGroup)
+    ||('dg'+Date.now().toString(36)+(derivSeq++)));
+  host.dataset.derivGroup=group;
+  if(sibling)sibling.dataset.derivGroup=group;
+  // 导函数图像现在在 imgLayer 里，两层的都要清，否则重复求导会叠加
+  document.querySelectorAll('#objLayer [data-deriv-of="'+group+'"], #imgLayer [data-deriv-of="'+group+'"]').forEach(n=>n.remove());
+  // 锚点：从源函数图像右下角往下排；只有标签时退而用标签位置
+  let ax,ay;
+  const anchorPlot=host.classList.contains('plot-obj')?host:hostPlot;
+  if(anchorPlot){ax=parseFloat(anchorPlot.dataset.wx);ay=parseFloat(anchorPlot.dataset.wy)+PLOT_H+60;}
+  else{ax=parseFloat(host.dataset.wx);ay=parseFloat(host.dataset.wy)+90;}
+  pushUndo();
+  const dLabel=createMathObj(ax,ay,"y' = "+beautifyExpr(dStr),{color:'#6C4CF1'});
+  const dPlot=createPlotObj(ax,ay+36,dStr,v);
+  if(!dPlot){dLabel.remove();toast('导函数无法画图');return;}
+  dPlot.dataset.xmin=String(xmin);dPlot.dataset.xmax=String(xmax);
+  drawPlotToCanvas(dPlot.querySelector('canvas'),dStr,v,
+    Math.round(PLOT_W*scale),Math.round(PLOT_H*scale),xmin,xmax);
+  dLabel.dataset.derivOf=group;
+  dPlot.dataset.derivOf=group;
+  host.dataset.derivExpr=dStr;
+  addDerivButton(dLabel);addDerivButton(dPlot);   // 导函数还能再求导（二阶）
+  selectObj(null);
+  toast('已插入导函数 y′ = '+beautifyExpr(dStr));
+}
+// 仅用于导函数标签的显示美化：2*x → 2x、3*sin(x) → 3sin(x)。
+// dataset.expr 仍保留可解析的 "2 * x"（画图要 math.compile，不能省乘号）。
+function beautifyExpr(s){
+  return String(s||'')
+    .replace(/(\d)\s*\*\s*(?=[a-zA-Z(])/g,'$1')   // 2*x → 2x
+    .replace(/\s*\^\s*/g,'^')                       // x ^ 2 → x^2
+    .replace(/\s+/g,' ').trim();                    // 运算符两侧留单空格：2x + 5
+}
+function isFiniteExpr(s){
+  s=String(s||'').trim();
+  if(!s)return false;
+  if(/[^-+*/^().eE 0-9a-zA-Z_]/.test(s))return false;
+  // 标识符白名单：拦掉 Infinity/NaN/undefined 这类 math.js 输出
+  const names=s.match(/[a-zA-Z_][a-zA-Z0-9_]*/g)||[];
+  const ALLOWED=new Set(['e','E','x','y','z','t','sin','cos','tan','asin','acos','atan',
+    'sinh','cosh','tanh','exp','log','log2','log10','sqrt','abs','pow','pi']);
+  return names.every(n=>ALLOWED.has(n));
+}
+// 原函数更新后，同组的导函数标签和图像跟着重新求导、重绘。
+// depth 用于防止链式更新成环（正常最多几阶）。
+function updateDerivGroup(srcEl,srcParsed,srcVar,depth){
+  depth=depth||0;
+  if(depth>6)return;
+  const group=srcEl.dataset.derivGroup;
+  if(!group)return;
+  const dLabel=document.querySelector('[data-deriv-of="'+group+'"]:not(.plot-obj)');
+  const dPlot=document.querySelector('.plot-obj[data-deriv-of="'+group+'"]');
+  if(!dLabel&&!dPlot)return;
+  let dStr;
+  try{dStr=math.simplify(math.derivative(srcParsed,srcVar)).toString();}catch(e){return;}
+  if(dLabel){
+    const txt="y' = "+beautifyExpr(dStr);
+    if(dLabel._mathField)dLabel._mathField.value=txt;
+    else{const inner=dLabel.querySelector('.txt-inner');if(inner)inner.textContent=txt;}
+  }
+  if(dPlot){
+    dPlot.dataset.expr=dStr;dPlot.dataset.varName=srcVar;
+    drawPlotToCanvas(dPlot.querySelector('canvas'),dStr,srcVar,
+      Math.round(parseFloat(dPlot.dataset.w||PLOT_W)*scale),
+      Math.round(parseFloat(dPlot.dataset.h||PLOT_H)*scale),
+      parseFloat(dPlot.dataset.xmin||'-10'),parseFloat(dPlot.dataset.xmax||'10'));
+  }
+  srcEl.dataset.derivExpr=dStr;
+  // 高阶导链式更新：一阶导变了，它的二阶导也得跟着变（x^2→x^3 时 2 要变成 6x）
+  if(dLabel)updateDerivGroup(dLabel,dStr,srcVar,depth+1);
+}
+
+// 拖动
+let dragState=null;
+function startDrag(ev,el){
+  if(ev.button!==undefined&&ev.button!==0)return;
+  dragState={
+    el,
+    pointerId:ev.pointerId,
+    startX:ev.clientX,startY:ev.clientY,
+    origWX:parseFloat(el.dataset.wx)||0,
+    origWY:parseFloat(el.dataset.wy)||0
+  };
+  // 捕获指针：手指滑出对象范围后仍能持续收到 move 事件（平板必须）
+  try{el.setPointerCapture(ev.pointerId);}catch(_){}
+  ev.preventDefault();
+  ev.stopPropagation();
+  if(el.classList.contains('img-obj')){
+    raiseImgLayer(true);
+    // 撤销点和"切墨"推迟到第一次真正移动时做，
+    // 否则只是点一下图片也会把笔迹切走、压入一个空撤销点。
+    dragState.pendingInk=true;
+  }
+}
+// 拖动中的 move/up 要监听到 document 上，
+// 同时在 startDrag 里对元素做 setPointerCapture —— 这样手指滑出对象范围
+// （或滑出整个窗口）时事件仍然连续，不会出现"只能拖一小段"。
+function onDragMove(ev){
+  if(!dragState)return;
+  if(dragState.pointerId!==undefined&&ev.pointerId!==dragState.pointerId)return;
+  ev.preventDefault();
+  const dx=(ev.clientX-dragState.startX)/scale;
+  const dy=(ev.clientY-dragState.startY)/scale;
+  if(dragState.pendingInk){
+    if(Math.abs(ev.clientX-dragState.startX)+Math.abs(ev.clientY-dragState.startY)<2)return;
+    dragState.pendingInk=false;
+    pushUndo();
+    grabInkUnder(dragState.el);   // 把图片范围内的笔迹切下来，让它跟着图片走
+  }
+  placeObj(dragState.el,dragState.origWX+dx,dragState.origWY+dy);
+  // 笔迹跟着图片走（矢量：只是渲染时临时加偏移）
+  if(dragInkGroup){
+    dragInkGroup.dx=dx;
+    dragInkGroup.dy=dy;
+    redraw();
+  }
+}
+function onDragEnd(ev){
+  if(!dragState)return;
+  if(dragState.pointerId!==undefined&&ev.pointerId!==dragState.pointerId)return;
+  try{dragState.el.releasePointerCapture(dragState.pointerId);}catch(_){}
+  dragState=null;
+  bakeDragInk();          // 墨片焊回底图的新位置
+  syncImgLayerRaise();
+  markCanvasDirty();
+}
+document.addEventListener('pointermove',onDragMove,{passive:false});
+document.addEventListener('pointerup',onDragEnd);
+document.addEventListener('pointercancel',onDragEnd);
+// 捕获阶段再挂一份到 window，覆盖指针被捕获后事件不走 document 的情况
+window.addEventListener('pointermove',onDragMove,{passive:false});
+window.addEventListener('pointerup',onDragEnd);
+
+// 缩放
+let resizeState=null;
+function startResize(ev,el,pos){
+  ev.stopPropagation();ev.preventDefault();
+  const rect=el.getBoundingClientRect();
+  resizeState={
+    el,pos,
+    startX:ev.clientX,startY:ev.clientY,
+    startW:rect.width,startH:rect.height,
+    startLeft:rect.left,startTop:rect.top,
+    origWX:parseFloat(el.dataset.wx),
+    origWY:parseFloat(el.dataset.wy),
+    origFontSize:parseFloat(el.dataset.fontSize)||18,
+    origWidth:parseFloat(el.dataset.width)||(rect.width/scale),
+    isText:el.classList.contains('text-obj'),
+    isImg:el.classList.contains('img-obj'),
+    isPlot:el.classList.contains('plot-obj'),
+    isMath:el.classList.contains('math-obj'),
+    startFontSize:parseFloat(el.dataset.fontSize)||18,
+    pointerId:ev.pointerId,
+    handle:ev.currentTarget
+  };
+  // 手柄也要捕获指针，否则手指滑出手柄范围就收不到 move（只能缩一小段）
+  try{ev.currentTarget.setPointerCapture(ev.pointerId);}catch(_){}
+  selectObj(el);
+  if(el.classList.contains('img-obj'))raiseImgLayer(true);
+}
+document.addEventListener('pointermove',ev=>{
+  if(!resizeState)return;
+  const st=resizeState;
+  const el=st.el;
+  const dx=ev.clientX-st.startX;
+  const dy=ev.clientY-st.startY;
+
+  if(st.isText){
+    // 文字框：以对角为锚点等比缩放，字号跟随
+    // 计算新的宽度（按拖动方向）
+    let nw=st.startW;
+    if(st.pos.includes('r')) nw=st.startW+dx;
+    if(st.pos.includes('l')) nw=st.startW-dx;
+    nw=Math.max(40,nw);
+    const ratio=nw/st.startW;
+    const nf=Math.max(6,st.origFontSize*ratio);
+
+    // 锚点：拖右边→左边固定；拖左边→右边固定
+    const leftDelta=st.pos.includes('l')?(st.startW-nw):0;
+    const topDelta=st.pos.includes('t')?(st.startH-st.startH*ratio):0;
+
+    // 统一按「世界坐标」存，样式再换算成屏幕像素（和 syncObjs 一致）
+    const worldW=nw/scale;
+    el.dataset.fontSize=nf.toFixed(2);
+    el.dataset.width=worldW.toFixed(1);
+    el.style.fontSize=(nf*scale)+'px';
+    el.style.width=(worldW*scale)+'px';
+    el.style.height='auto';
+
+    // 重新计算世界坐标，保持锚点不动
+    const curRect=el.getBoundingClientRect();
+    const newLeft=st.startLeft+leftDelta;
+    const newTop=st.startTop+topDelta;
+    // 屏幕坐标 → 世界坐标
+    const layerRect=objLayer.getBoundingClientRect();
+    const wx=(newLeft-layerRect.left-offsetX)/scale;
+    const wy=(newTop-layerRect.top-offsetY)/scale;
+    el.dataset.wx=wx.toFixed(1);
+    el.dataset.wy=wy.toFixed(1);
+    el.style.left=(newLeft-layerRect.left)+'px';
+    el.style.top=(newTop-layerRect.top)+'px';
+
+  }else if(st.isImg){
+    // 图片：默认等比缩放；双击解锁后可自由拉伸
+    let nw=st.startW,nh=st.startH;
+    if(st.pos.includes('r')) nw=st.startW+dx;
+    if(st.pos.includes('l')) nw=st.startW-dx;
+    nw=Math.max(30,nw);
+
+    const free=el.dataset.freeRatio==='1';
+    if(free){
+      if(st.pos.includes('b')) nh=st.startH+dy;
+      if(st.pos.includes('t')) nh=st.startH-dy;
+      nh=Math.max(20,nh);
+      el.style.width=nw+'px';
+      el.style.height=nh+'px';
+      el.querySelector('img').style.height='100%';
+      el.dataset.h=(nh/scale).toFixed(1);
+    }else{
+      el.style.width=nw+'px';
+      el.style.height='auto';
+      el.querySelector('img').style.height='auto';
+      nh=st.startH*(nw/st.startW);
+    }
+    el.dataset.w=(nw/scale).toFixed(1);
+
+    const leftDelta=st.pos.includes('l')?(st.startW-nw):0;
+    const topDelta=st.pos.includes('t')?(st.startH-nh):0;
+
+    const layerRect=objLayer.getBoundingClientRect();
+    const newLeft=st.startLeft+leftDelta;
+    const newTop=st.startTop+topDelta;
+    const wx=(newLeft-layerRect.left-offsetX)/scale;
+    const wy=(newTop-layerRect.top-offsetY)/scale;
+    el.dataset.wx=wx.toFixed(1);
+    el.dataset.wy=wy.toFixed(1);
+    el.style.left=(newLeft-layerRect.left)+'px';
+    el.style.top=(newTop-layerRect.top)+'px';
+
+  }else if(st.isMath){
+    // 公式：按字号等比缩放，以对角为锚点
+    let nw=st.startW;
+    if(st.pos.includes('r')) nw=st.startW+dx;
+    if(st.pos.includes('l')) nw=st.startW-dx;
+    nw=Math.max(40,nw);
+    const ratio=nw/st.startW;
+    const nf=Math.max(8,(st.startFontSize||18)*ratio);
+
+    const leftDelta=st.pos.includes('l')?(st.startW-nw):0;
+    const nh=st.startH*ratio;
+    const topDelta=st.pos.includes('t')?(st.startH-nh):0;
+
+    el.dataset.fontSize=nf.toFixed(2);
+    el.dataset.width=(nw/scale).toFixed(1);
+    el.style.fontSize=(nf*scale)+'px';
+    el.style.width=(nw/scale)+'px';
+
+    const layerRect=objLayer.getBoundingClientRect();
+    const newLeft=st.startLeft+leftDelta;
+    const newTop=st.startTop+topDelta;
+    el.dataset.wx=((newLeft-layerRect.left-offsetX)/scale).toFixed(1);
+    el.dataset.wy=((newTop-layerRect.top-offsetY)/scale).toFixed(1);
+    el.style.left=(newLeft-layerRect.left)+'px';
+    el.style.top=(newTop-layerRect.top)+'px';
+
+  }else if(st.isPlot){
+    // 函数图像：可自由拖动宽高（不强制比例），松手后重绘保证清晰
+    let nw=st.startW,nh=st.startH;
+    if(st.pos.includes('r')) nw=st.startW+dx;
+    if(st.pos.includes('l')) nw=st.startW-dx;
+    if(st.pos.includes('b')) nh=st.startH+dy;
+    if(st.pos.includes('t')) nh=st.startH-dy;
+    nw=Math.max(120,nw);
+    nh=Math.max(90,nh);
+
+    const leftDelta=st.pos.includes('l')?(st.startW-nw):0;
+    const topDelta=st.pos.includes('t')?(st.startH-nh):0;
+    const layerRect=objLayer.getBoundingClientRect();
+    const newLeft=st.startLeft+leftDelta;
+    const newTop=st.startTop+topDelta;
+
+    el.style.width=nw+'px';
+    el.style.height=nh+'px';
+    el.dataset.w=(nw/scale).toFixed(1);
+    el.dataset.h=(nh/scale).toFixed(1);
+    el.dataset.wx=((newLeft-layerRect.left-offsetX)/scale).toFixed(1);
+    el.dataset.wy=((newTop-layerRect.top-offsetY)/scale).toFixed(1);
+    el.style.left=(newLeft-layerRect.left)+'px';
+    el.style.top=(newTop-layerRect.top)+'px';
+
+    // 实时重绘（按新尺寸）
+    const cvEl=el.querySelector('canvas');
+    if(cvEl&&el.dataset.expr){
+      drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',
+        Math.round(nw),Math.round(nh),
+        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'));
+    }
+  }
+});
+
+function onResizeEnd(ev){
+  if(!resizeState)return;
+  try{resizeState.handle&&resizeState.handle.releasePointerCapture(resizeState.pointerId);}catch(_){}
+  resizeState=null;
+  syncImgLayerRaise();
+  markCanvasDirty();
+}
+document.addEventListener('pointerup',onResizeEnd);
+document.addEventListener('pointercancel',onResizeEnd);
+window.addEventListener('pointerup',onResizeEnd);
+
+// ---- 顶栏「+」按钮：直接选图插入 ----
+// ---- 顶栏「+」按钮：打开插入菜单 ----
+const insertMenuEl=document.getElementById('insertMenu');
+addBtn.onclick=e=>{
+  e.stopPropagation();
+  const open=insertMenuEl.classList.contains('show');
+  closeAllPanels();
+  mathPanel.classList.remove('show');
+  insertMenuEl.classList.toggle('show',!open);
+};
+insertMenuEl.addEventListener('pointerdown',e=>e.stopPropagation());
+document.addEventListener('pointerdown',e=>{
+  if(!e.target.closest('#insertMenu')&&!e.target.closest('#addBtn')) insertMenuEl.classList.remove('show');
+});
+
+// 插入文字
+// 插入文字：也走统一输入面板（自动识别文字/公式，可用数学键盘）
+document.getElementById('insertTextBtn').onclick=()=>{
+  insertMenuEl.classList.remove('show');
+  openMathPanel();
+  // 默认停在文字模式
+  setTimeout(()=>{
+    autoDetected=true;
+    setInputType('text',false);
+  },60);
+};
+// 插入图片
+document.getElementById('insertImageBtn').onclick=()=>{
+  insertMenuEl.classList.remove('show');
+  imageFile.value='';
+  imageFile.click();
+};
+// 插入公式
+
+// 选图后按画布中心放置
+imageFile.onchange=()=>{
+  const f=imageFile.files&&imageFile.files[0];
+  if(!f)return;
+  const reader=new FileReader();
+  reader.onload=()=>{
+    // 放在当前视口中心对应的世界坐标
+    const r=canvasWrap.getBoundingClientRect();
+    const centerScreen={x:r.width/2,y:r.height/2};
+    const w=screenToWorld(centerScreen.x,centerScreen.y);
+    pushUndo();
+    const el=createImageObj(w.x-150,w.y-100,reader.result,1);
+    // 插入后不进入调节态：默认单指滑动是移动画板，双击图片才拖动/缩放
+    selectObj(null);
+    raiseImgLayer(false);
+    toast('图片已插入，双击可拖动');
+  };
+  reader.readAsDataURL(f);
+};
+
+// 点画布空白处插入文字
+objLayer.addEventListener('pointerdown',e=>{
+  // 先选位置：点画布记下世界坐标，再弹出面板让用户选文字/公式
+  if(insertMode==='place'&&(e.target===objLayer)){
+    e.stopPropagation();
+    e.preventDefault();
+
+    const rect=objLayer.getBoundingClientRect();
+    const sx=e.clientX-rect.left, sy=e.clientY-rect.top;
+    const w=screenToWorld(sx,sy);
+
+    insertMode=null;
+    objLayer.classList.remove('editing');
+    pendingInsertPos={x:w.x,y:w.y};
+
+    // 在点击位置附近弹出输入面板
+    openMathPanelAt(e.clientX,e.clientY);
+    toast('位置已选定，输入内容后点「插入」');
+  }
+},true);
+
+// ============ 数学公式 / 函数图像 ============
+const mathPanel=document.getElementById('mathPanel');
+
+// 配置 MathLive 虚拟键盘：数学符号、希腊字母、数字三个布局可切换
+if(window.mathVirtualKeyboard){
+  // 单一布局：数字 + 运算符 + 常用函数 + 希腊字母 + 高级符号
+  mathVirtualKeyboard.layouts=[
+    {label:'数学',rows:[
+      ['7','8','9','\\div','\\times','\\left(','\\right)','[backspace]'],
+      ['4','5','6','+','-','\\frac{#@}{#?}','='],
+      ['1','2','3','^{#0}','_{#0}','\\sqrt{#0}','\\pi'],
+      ['0','.','x','y','\\sin','\\cos','\\tan'],
+      ['\\ln','\\log','\\alpha','\\beta','\\theta','\\infty','\\ge'],
+      ['\\le','\\ne','\\pm','\\sum','\\int','\\lim_{#?\\to#?}','\\to'],
+    ]},
+    {label:'数字',rows:[
+      ['7','8','9','[backspace]'],
+      ['4','5','6'],
+      ['1','2','3'],
+      ['0','.','-'],
+    ]},
+    {label:'希腊',rows:[
+      ['\\alpha','\\beta','\\gamma','\\delta','\\epsilon'],
+      ['\\zeta','\\eta','\\theta','\\iota','\\kappa'],
+      ['\\lambda','\\mu','\\nu','\\xi','\\pi'],
+      ['\\rho','\\sigma','\\tau','\\phi','\\chi'],
+      ['\\psi','\\omega','\\Omega','\\Sigma','\\Delta'],
+    ]},
+  ];
+  mathVirtualKeyboard.container=document.body;
+  try{
+    // 关音效：MathLive 认的是 MathfieldElement.soundsDirectory，
+    // 直接给 mathVirtualKeyboard.sounds 赋值不生效，会去 404 请求 keypress*.wav
+    if(window.MathfieldElement){
+      // 字体必须指到本地目录！不设的话 MathLive 会去 CDN 找 KaTeX 字体，
+      // 平板离线必然失败 → 退回系统字体，公式看着就"不是数学字体"了。
+      MathfieldElement.fontsDirectory='vendor/mathlive/fonts';
+      MathfieldElement.soundsDirectory=null;
+      MathfieldElement.keypressSounds=false;
+    }
+    // 全局策略也设成 manual，避免任何 math-field 聚焦时自动弹键盘
+    mathVirtualKeyboard.mode='manual';
+  }catch(_){}
+  // 任何时刻动态出现的 math-field 都强制手动策略
+  const forceManualPolicy=(root)=>{
+    const base=root||document;
+    if(!base.querySelectorAll)return;
+    base.querySelectorAll('math-field').forEach(m=>{
+      try{m.mathVirtualKeyboardPolicy='manual';}catch(_){}
+    });
+  };
+  forceManualPolicy();
+  // 用 MutationObserver 覆盖后续动态创建的对象
+  try{
+    new MutationObserver(muts=>{
+      for(const mu of muts){
+        for(const node of mu.addedNodes){
+          if(!node.querySelectorAll)continue;
+          if(node.tagName==='MATH-FIELD'){try{node.mathVirtualKeyboardPolicy='manual';}catch(_){}}
+          node.querySelectorAll('math-field').forEach(m=>{try{m.mathVirtualKeyboardPolicy='manual';}catch(_){}});
+        }
+      }
+    }).observe(document.body,{childList:true,subtree:true});
+  }catch(_){}
+}
+const mathInput=document.getElementById('mathInput');
+const mathResultEl=document.getElementById('mathResult');
+
+// 禁止系统输入法自动弹出：只用手动点的数学键盘
+mathInput.setAttribute('inputmode','none');
+// MathLive 可能内部重设，聚焦时再压一次
+mathInput.addEventListener('focus',()=>{
+  mathInput.setAttribute('inputmode','none');
+});
+// 拦截软键盘触发（部分安卓 WebView 会忽略 inputmode 而依赖 beforeinput）
+mathInput.addEventListener('beforeinput',e=>{
+  // 允许 MathLive 自己处理，但不让系统键盘参与
+},true);
+
+// LaTeX → 可计算的表达式（math.js 语法）
+// 拆分粘连的标识符，解决两类真实输入：
+//   sinx   → sin*x   （函数名后面直接跟变量，数学键盘常见）
+//   x2     → x^2     （数学键盘按 x 再按 2，MathLive 存成字面量 "x2"）
+//   xx     → x*x     （连按两次变量）
+// 已知函数名/常量原样保留，避免把 log10 拆坏。
+const GLUED_FUNCS=['sin','cos','tan','asin','acos','atan','sqrt','abs','log10','log2','log',
+  'exp','max','min','pow','round','floor','ceil','nthRoot','sign','cbrt','ln'];
+function splitGluedName(tok){
+  if(KNOWN_NAMES.has(tok))return tok;
+  // 前缀是函数名，后面还粘着字母/数字
+  for(const f of GLUED_FUNCS){
+    if(tok.length>f.length&&tok.startsWith(f)){
+      const rest=tok.slice(f.length);
+      if(/^[a-zA-Z0-9]/.test(rest)){
+        const mapped=(f==='ln')?'log':f;   // ln 在 math.js 里叫 log
+        // sinx → sin(x)，不能写成 sin*x（math.js 无法对函数对象求乘）
+        return mapped+'('+splitGluedName(rest)+')';
+      }
+    }
+  }
+  // 单个字母后跟数字：x2 -> x^2（MathLive 的上标被存成字面量）
+  const m=tok.match(/^([a-zA-Z])(\d+)$/);
+  if(m)return m[1]+'^'+m[2];
+  // 纯字母串：xx -> x*x
+  if(/^[a-zA-Z]{2,}$/.test(tok))return tok.split('').join('*');
+  return tok;
+}
+
+function latexToExpr(latex){
+  let s=String(latex||'');
+  // 1) 分数/根号（先处理完整的花括号结构）
+  s=s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'(($1)/($2))');
+  s=s.replace(/\\sqrt\{([^{}]*)\}/g,'sqrt($1)');
+  s=s.replace(/\\left|\\right/g,'');
+  // 2) 上标 x^{2} -> ^(2)
+  s=s.replace(/\^\{([^{}]*)\}/g,'^($1)');
+  // 3) 剩余花括号 -> 圆括号
+  s=s.replace(/\{([^{}]*)\}/g,'($1)');
+  s=s.replace(/[{}]/g,'');
+  // 4) LaTeX 命令 -> math.js 名字
+  var FUNCS={sin:'sin',cos:'cos',tan:'tan',arcsin:'asin',arccos:'acos',arctan:'atan',
+    ln:'log',log:'log10',exp:'exp',theta:'theta',alpha:'alpha',beta:'beta',
+    pi:'pi',times:'*',cdot:'*',div:'/'};
+  s=s.replace(/\\([a-zA-Z]+)/g,function(m,name){
+    return FUNCS[name]!==undefined?FUNCS[name]:m;
+  });
+  // 5) 去空白
+  s=s.replace(/\s+/g,'');
+  // 5.5) 拆分粘连的标识符（sinx / x2 / xx）
+  s=s.replace(/[a-zA-Z_][a-zA-Z0-9_]*/g,tok=>splitGluedName(tok));
+  // 6) 隐式乘法，但保护函数名（函数名后面跟括号时不能插乘号）
+  var FN='sin|cos|tan|asin|acos|atan|log|log10|exp|sqrt|abs';
+  // 数字后跟左括号：2( -> 2*(
+  s=s.replace(/(\d)\(/g,'$1*(');
+  // 数字后跟字母：2x -> 2*x（函数名前面不插）
+  s=s.replace(new RegExp('(\\d)(?!(?:'+FN+')\\b)([a-zA-Z])','g'),'$1*$2');
+  // 右括号后跟数字或字母：)x -> )*x
+  s=s.replace(new RegExp('\\)(?!(?:'+FN+')\\b)([a-zA-Z0-9])','g'),')*$1');
+  // 右括号后跟左括号
+  s=s.replace(/\)\(/g,')*(');
+  return s;
+}
+// 找出表达式里的未知变量（排除函数名和常量）
+const KNOWN_NAMES=new Set(['sin','cos','tan','asin','acos','atan','sqrt','abs','log','log10',
+  'exp','pi','e','max','min','pow','round','floor','ceil','nthRoot','log2','sign','cbrt']);
+function findVars(expr){
+  const names=expr.match(/[a-zA-Z_][a-zA-Z0-9_]*/g)||[];
+  return [...new Set(names.filter(n=>!KNOWN_NAMES.has(n)))];
+}
+
+// --- 解方程：支持 ax+b=0、ax^2+bx+c=0 及数值解 ---
+function parsePoly(expr,varName){
+  // 用 math.js 展开成多项式系数（只处理一元，次数<=4）
+  try{
+    const node=math.parse(expr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+    const simplified=math.simplify(node).toString();
+    // 采样若干点，用多项式拟合思路求系数太复杂，改用直接系数提取
+    return extractCoeffs(simplified,varName);
+  }catch(e){return null;}
+}
+function extractCoeffs(exprStr,varName){
+  // 逐个次数提取系数：把 x 替换成 0 求常数项；用导数法或分别代入
+  try{
+    const f=math.compile(exprStr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+    const ev=(xv)=>f.evaluate({x:xv});
+    // 用多点拟合确定最高次数（最多 4 次）
+    const pts=[[0,ev(0)],[1,ev(1)],[2,ev(2)],[3,ev(3)],[4,ev(4)],[5,ev(5)]];
+    for(let deg=1;deg<=4;deg++){
+      const coeffs=solvePolyFit(pts,deg);
+      if(!coeffs)continue;
+      // 验证：在另外几个点检查是否吻合
+      let ok=true;
+      for(const t of [0.5,1.5,2.5,6,7]){
+        let sum=0;
+        for(let i=0;i<=deg;i++)sum+=coeffs[i]*Math.pow(t,i);
+        if(!isFinite(sum)||Math.abs(sum-ev(t))>1e-6*Math.max(1,Math.abs(ev(t)))){ok=false;break;}
+      }
+      if(ok)return coeffs;
+    }
+  }catch(e){}
+  return null;
+}
+// 最小二乘多项式拟合（范德蒙德矩阵解方程）
+function solvePolyFit(pts,deg){
+  const n=deg+1;
+  if(pts.length<n)return null;
+  const A=pts.slice(0,n).map(([x])=>Array.from({length:n},(_,i)=>Math.pow(x,i)));
+  const B=pts.slice(0,n).map(([,y])=>y);
+  try{
+    const sol=math.lusolve(A,B).map(r=>r[0]);
+    if(sol.some(v=>!isFinite(v)))return null;
+    return sol;
+  }catch(e){return null;}
+}
+
+function solveEquation(expr,varName){
+  const coeffs=parsePoly(expr,varName);
+  if(!coeffs)return {type:'numeric',solutions:numericSolve(expr,varName)};
+  const deg=coeffs.length-1;
+  // 去掉前导零
+  while(coeffs.length>1&&Math.abs(coeffs[coeffs.length-1])<1e-12)coeffs.pop();
+  const d=coeffs.length-1;
+  if(d===0){
+    return {type:'const',solutions:[],note:Math.abs(coeffs[0])<1e-12?'恒成立（任意解）':'无解'};
+  }
+  if(d===1){
+    const [b,a]=coeffs;
+    return {type:'linear',solutions:[round(b===-a?0:-b/a)],exact:true};
+  }
+  if(d===2){
+    const [c,b,a]=coeffs;
+    const disc=b*b-4*a*c;
+    if(disc<0){
+      const re=round(-b/(2*a)),im=round(Math.sqrt(-disc)/(2*a));
+      return {type:'quadratic',complex:true,solutions:[],complexStr:`${re} ± ${im}i`,disc};
+    }
+    const sq=Math.sqrt(disc);
+    return {type:'quadratic',solutions:[round((-b+sq)/(2*a)),round((-b-sq)/(2*a))],exact:true,disc};
+  }
+  // 三次以上：数值解
+  return {type:'numeric',solutions:numericSolve(expr,varName),degree:d};
+}
+function round(v){return Math.abs(v-Math.round(v))<1e-9?Math.round(v):parseFloat(v.toFixed(6));}
+
+// 数值求根：扫描区间找符号变化 + 二分
+function numericSolve(expr,varName){
+  let f;
+  try{f=math.compile(expr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));}catch(e){return [];}
+  const ev=xv=>{try{return f.evaluate({x:xv});}catch(e){return NaN;}};
+  const roots=[];
+  const N=2000,lo=-50,hi=50;
+  let px=lo,py=ev(lo);
+  for(let i=1;i<=N;i++){
+    const x=lo+(hi-lo)*i/N,y=ev(x);
+    if(isFinite(py)&&isFinite(y)){
+      if(py===0){pushRoot(roots,px);}
+      else if(py*y<0){
+        let a=px,b=x,fa=py;
+        for(let k=0;k<60;k++){
+          const m=(a+b)/2,fm=ev(m);
+          if(fa*fm<=0){b=m;}else{a=m;fa=fm;}
+        }
+        pushRoot(roots,(a+b)/2);
+      }
+    }
+    px=x;py=y;
+  }
+  return roots.slice(0,8);
+}
+function pushRoot(arr,v){
+  if(!isFinite(v))return;
+  if(arr.some(r=>Math.abs(r-v)<1e-4))return;
+  arr.push(round(v));
+}
+
+// --- 函数绘图 ---
+const PLOT_W=380,PLOT_H=260;
+function drawFunctionPlot(expr,varName,canvasEl){
+  drawPlotToCanvas(canvasEl,expr,varName,PLOT_W,PLOT_H,-10,10);
+}
+
+// 核心绘图：支持任意尺寸和坐标范围，返回实际使用的 y 范围
+function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax){
+  W=Math.round(W||PLOT_W);H=Math.round(H||PLOT_H);
+  const c2=canvasEl.getContext('2d');
+  const dpr=window.devicePixelRatio||1;
+  canvasEl.width=W*dpr;canvasEl.height=H*dpr;
+  canvasEl.style.width=W+'px';canvasEl.style.height=H+'px';
+  c2.setTransform(1,0,0,1,0,0);
+  c2.scale(dpr,dpr);
+  c2.clearRect(0,0,W,H);
+  c2.fillStyle='#FFFFFF';c2.fillRect(0,0,W,H);
+
+  const f=math.compile(expr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+  const ev=xv=>{try{const v=f.evaluate({x:xv});return typeof v==='number'?v:NaN;}catch(e){return NaN;}};
+
+  // 采样 + 自适应 y 范围
+  const samples=[];const N=Math.max(W*2,400);
+  let ymin=Infinity,ymax=-Infinity;
+  for(let i=0;i<=N;i++){
+    const x=xmin+(xmax-xmin)*i/N;
+    const y=ev(x);
+    samples.push([x,y]);
+    if(isFinite(y)&&Math.abs(y)<1e6){ymin=Math.min(ymin,y);ymax=Math.max(ymax,y);}
+  }
+  if(!isFinite(ymin)||!isFinite(ymax)||ymin===ymax){ymin=-5;ymax=5;}
+  const span0=ymax-ymin;
+  const yminPad=ymin-span0*0.12, ymaxPad=ymax+span0*0.12;
+  const yLo=yminPad, yHi=ymaxPad;
+
+  const toPx=x=>(x-xmin)/(xmax-xmin)*W;
+  const toPy=y=>H-(y-yLo)/(yHi-yLo)*H;
+
+  // 网格 + 刻度标签
+  const xStep=chooseStep(xmax-xmin,W/60);
+  const yStep=chooseStep(yHi-yLo,H/44);
+  c2.strokeStyle='rgba(0,0,0,.08)';c2.lineWidth=1;
+  c2.beginPath();
+  for(let x=Math.ceil(xmin/xStep)*xStep;x<=xmax;x+=xStep){
+    c2.moveTo(toPx(x),0);c2.lineTo(toPx(x),H);
+  }
+  for(let y=Math.ceil(yLo/yStep)*yStep;y<=yHi;y+=yStep){
+    c2.moveTo(0,toPy(y));c2.lineTo(W,toPy(y));
+  }
+  c2.stroke();
+
+  // 坐标轴
+  const axisY=(yLo<=0&&yHi>=0)?toPy(0):null;
+  const axisX=(xmin<=0&&xmax>=0)?toPx(0):null;
+  c2.strokeStyle='rgba(0,0,0,.4)';c2.lineWidth=1.3;
+  c2.beginPath();
+  if(axisY!==null){c2.moveTo(0,axisY);c2.lineTo(W,axisY);}
+  if(axisX!==null){c2.moveTo(axisX,0);c2.lineTo(axisX,H);}
+  c2.stroke();
+
+  // 刻度数字
+  c2.fillStyle='rgba(0,0,0,.45)';
+  c2.font='10px system-ui,sans-serif';
+  const baseY=axisY!==null?axisY:toPy(yLo);
+  for(let x=Math.ceil(xmin/xStep)*xStep;x<=xmax;x+=xStep){
+    if(Math.abs(x)<1e-9)continue;
+    const px=toPx(x);
+    if(px<14||px>W-10)continue;
+    c2.textAlign='center';c2.textBaseline='top';
+    c2.fillText(fmtNum(x),px,Math.min(baseY+3,H-13));
+  }
+  const baseX=axisX!==null?axisX:toPx(xmin);
+  for(let y=Math.ceil(yLo/yStep)*yStep;y<=yHi;y+=yStep){
+    if(Math.abs(y)<1e-9)continue;
+    const py=toPy(y);
+    if(py<12||py>H-12)continue;
+    c2.textAlign='right';c2.textBaseline='middle';
+    const tx=Math.max(2,Math.min(baseX-4,W-8));
+    c2.fillText(fmtNum(y),tx,py);
+  }
+
+  // 曲线
+  c2.strokeStyle='#6C4CF1';c2.lineWidth=2.2;
+  c2.lineJoin='round';c2.lineCap='round';
+  c2.beginPath();
+  let prev=null;
+  const yspan=yHi-yLo;
+  for(const [x,y] of samples){
+    if(!isFinite(y)||Math.abs(y)>1e5){prev=null;continue;}
+    if(prev&&Math.abs(y-prev[1])>yspan*0.85){
+      prev=null;c2.stroke();c2.beginPath();
+    }
+    const px=toPx(x),py=toPy(y);
+    if(prev)c2.lineTo(px,py);else c2.moveTo(px,py);
+    prev=[x,y];
+  }
+  c2.stroke();
+
+  return {ymin:yLo,ymax:yHi};
+}
+function chooseStep(span,pixels){
+  const raw=span/pixels;
+  const mag=Math.pow(10,Math.floor(Math.log10(raw)));
+  const n=raw/mag;
+  const step=(n<2?1:n<5?2:5)*mag;
+  return step;
+}
+function fmtNum(v){
+  const r=Math.round(v*1000)/1000;
+  if(Math.abs(r)>=10000||(Math.abs(r)<0.01&&r!==0))return r.toExponential(1);
+  return String(r);
+}
+// --- 面板交互 ---
+// 注意：这个声明必须在 openMathPanelFrom 之前 —— 函数内会给它赋值，
+// 放到后面会触发 TDZ（Cannot access 'lastPanelPoint' before initialization）。
+let lastPanelPoint=null;
+function openMathPanelFrom(anchor){
+  closeAllPanels();
+  mathPanel.classList.remove('at-point');
+  lastPanelPoint=null;
+  insertMenuClose&&insertMenuClose();
+  const open=mathPanel.classList.contains('show');
+  document.querySelectorAll('.math-panel').forEach(p=>p.classList.remove('show'));
+  if(open)return;
+
+  mathPanel.classList.add('show');
+  // 清掉上一次被键盘避让改动过的行内样式，避免残留
+  mathPanel.style.maxHeight='';
+  mathPanel.style.overflowY='';
+  mathPanel.style.position='';
+
+  // 定位：贴着触发按钮，钳制在工具栏范围内（面板的 offsetParent 是 .toolbar）
+  mathPanel.classList.remove('at-point');
+  const btn=(anchor||document.getElementById('addBtn')||mathPanel);
+  placePanelInToolbar(mathPanel,btn);
+  // 垂直：挂到 toolbar 下沿
+  if(!mathPanel.style.position)mathPanel.style.top='calc(100% + 6px)';
+
+  setTimeout(()=>{
+    try{
+      if(window.mathVirtualKeyboard)mathVirtualKeyboard.hide();
+      // 不主动聚焦输入框 —— 让用户自己点，避免系统输入法自动弹出
+    }catch(_){}
+  },120);
+}
+function openMathPanel(){openMathPanelFrom(document.getElementById('addBtn'));}
+
+// 在指定屏幕坐标附近弹出面板（先选位置的流程用）
+function openMathPanelAt(screenX,screenY){
+  closeAllPanels();
+  mathPanel.classList.add('show');
+  mathPanel.classList.add('at-point');   // 用 position:fixed，坐标即视口坐标
+  positionPanelAtPoint(screenX,screenY);
+  mathPanel.style.maxHeight='';
+  mathPanel.style.overflowY='';
+  setTimeout(()=>{
+    try{
+      if(window.mathVirtualKeyboard)mathVirtualKeyboard.hide();
+      // 不主动聚焦输入框 —— 让用户自己点，避免系统输入法自动弹出
+    }catch(_){}
+  },120);
+}
+
+// ===== 数学键盘避让 =====
+// 键盘是 position:fixed、z-index:105 的元素，而 #mathPanel 在 .toolbar 内
+// （toolbar 的 z-index 是 40）。面板自己写的 z-index:300 只在 toolbar 的
+// 堆叠上下文里有效，实际层级仍是 40 → 键盘必然盖住面板。
+// 两个措施：
+//   1) 键盘可见时把 toolbar 的 z-index 提到键盘之上
+//   2) 面板下边缘钳制到键盘上沿（必要时限高滚动），保证输入框看得到
+function kbdTopY(){
+  try{
+    if(!window.mathVirtualKeyboard||!mathVirtualKeyboard.visible)return null;
+    // .ML__keyboard 是铺满全屏的容器（fixed inset:0），真正占位的是内层 .MLK__backdrop
+    const bd=document.querySelector('.MLK__backdrop');
+    if(bd){
+      const b=bd.getBoundingClientRect();
+      if(b.height>0)return b.top;
+    }
+    const kb=document.querySelector('.ML__keyboard');
+    if(kb){
+      const b=kb.getBoundingClientRect();
+      if(b.height>0&&b.height<window.innerHeight*0.95)return b.top;
+    }
+    return null;
+  }catch(_){return null;}
+}
+function fitPanelAboveKeyboard(){
+  const kt=kbdTopY();
+  const tb=document.getElementById('toolbar');
+  if(tb)tb.style.zIndex=(kt!==null?'120':'');
+  if(kt===null){
+    if(mathPanel&&mathPanel.style.maxHeight){
+      mathPanel.style.maxHeight='';
+      mathPanel.style.overflowY='';
+    }
+    return;
+  }
+  if(!mathPanel||!mathPanel.classList.contains('show'))return;
+  const margin=8;
+  const r=mathPanel.getBoundingClientRect();
+  const maxBottom=kt-margin;
+  const avail=maxBottom-margin;           // 键盘上方可用高度
+  // 高度超出可用空间时先限高（输入框在面板顶部，始终看得到）
+  if(r.height>avail){
+    mathPanel.style.maxHeight=Math.max(180,avail)+'px';
+    mathPanel.style.overflowY='auto';
+  }else{
+    mathPanel.style.maxHeight='';
+    mathPanel.style.overflowY='';
+  }
+  const h2=mathPanel.getBoundingClientRect().height;
+  if(r.bottom<=maxBottom&&h2===r.height)return;
+  // 改成视口定位，整块推到键盘上方
+  mathPanel.classList.add('at-point');
+  mathPanel.style.position='fixed';
+  const top=Math.max(margin,Math.min(r.top,maxBottom-h2));
+  mathPanel.style.top=top+'px';
+  mathPanel.style.left=r.left+'px';
+}
+
+// 面板跟着点击位置弹：优先放在点的右下方，放不下就翻到左侧/上方，
+// 最后再整体钳制在可视区域内（含顶部工具栏的安全距离）
+function positionPanelAtPoint(screenX,screenY){
+  lastPanelPoint={x:screenX,y:screenY};
+  const pw=mathPanel.offsetWidth||420;
+  const ph=mathPanel.offsetHeight||260;
+  const margin=8;
+  const vw=window.innerWidth, vh=window.innerHeight;
+
+  // 先试右下
+  let left=screenX+16;
+  let top=screenY+16;
+  // 右边放不下 → 翻到点的左侧
+  if(left+pw>vw-margin)left=screenX-16-pw;
+  // 下边放不下 → 翻到点的上方
+  if(top+ph>vh-margin)top=screenY-16-ph;
+
+  // 兜底钳制：任何情况下都不出界
+  left=Math.max(margin,Math.min(left,vw-margin-pw));
+  top=Math.max(margin,Math.min(top,vh-margin-ph));
+
+  mathPanel.style.left=left+'px';
+  mathPanel.style.top=top+'px';
+}
+window.addEventListener('resize',()=>{
+  if(mathPanel.classList.contains('at-point')&&lastPanelPoint){
+    positionPanelAtPoint(lastPanelPoint.x,lastPanelPoint.y);
+  }
+});
+
+// 给数学键盘加一个"收起"按钮（MathLive 不渲染自带工具栏）
+function ensureKbdCloseBtn(){
+  if(document.getElementById('kbdCloseBtn'))return;
+  const kb=document.querySelector('.ML__keyboard');
+  if(!kb){
+    if((window.__kbdRetry=(window.__kbdRetry||0)+1)<20){
+      setTimeout(ensureKbdCloseBtn,120);
+    }
+    return;
+  }
+  window.__kbdRetry=0;
+
+  // 优先插到键盘工具栏右侧（和"数学/数字/希腊"标签同一行，最显眼）
+  const toolbar=kb.querySelector('.MLK__toolbar');
+
+  const btn=document.createElement('button');
+  btn.id='kbdCloseBtn';
+  btn.title='收起键盘';
+  btn.innerHTML='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+
+  if(toolbar){
+    btn.style.cssText='margin-left:auto;width:44px;height:32px;border-radius:8px;'
+      +'border:1px solid rgba(0,0,0,.14);background:#fff;color:#3A3A40;'
+      +'display:flex;align-items:center;justify-content:center;cursor:pointer;'
+      +'box-shadow:0 1px 4px rgba(0,0,0,.1);padding:0;touch-action:manipulation;flex-shrink:0';
+    toolbar.style.display='flex';
+    toolbar.style.alignItems='center';
+    toolbar.appendChild(btn);
+  }else{
+    // 兜底：悬浮在键盘顶部
+    btn.style.cssText='position:fixed;right:14px;top:12px;z-index:2147483647;'
+      +'width:44px;height:34px;border-radius:10px;border:1px solid rgba(0,0,0,.14);'
+      +'background:#fff;color:#3A3A40;display:flex;align-items:center;justify-content:center;'
+      +'cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.18);padding:0;touch-action:manipulation';
+    document.body.appendChild(btn);
+  }
+
+  btn.onclick=e=>{
+    e.stopPropagation();
+    try{mathVirtualKeyboard.hide();}catch(_){}
+    const b=document.getElementById('mathKbdBtn');
+    if(b)b.classList.remove('active');
+  };
+
+  // 键盘收起时清理按钮
+  const clean=()=>{
+    if(!window.mathVirtualKeyboard||!mathVirtualKeyboard.visible){
+      if(btn.parentNode)btn.remove();
+      clearInterval(window.__kbdCleanTimer);
+    }
+  };
+  window.__kbdCleanTimer=setInterval(clean,600);
+}
+
+// 显示数学键盘（MathLive）
+function showMathKeyboard(){
+  if(!window.mathVirtualKeyboard)return;
+  try{
+    mathVirtualKeyboard.show();
+    // 等键盘 DOM 渲染后挂收起按钮
+    setTimeout(ensureKbdCloseBtn,150);
+    setTimeout(ensureKbdCloseBtn,500);
+  }catch(e){
+    console.warn('键盘显示失败',e);
+  }
+}
+// 聚焦输入框就弹键盘
+// 注意：不要在这里自动弹键盘，用户要求"点键盘按钮才弹"
+function insertMenuClose(){
+  const m=document.getElementById('insertMenu');
+  if(m)m.classList.remove('show');
+}
+mathPanel.addEventListener('pointerdown',e=>e.stopPropagation());
+document.addEventListener('pointerdown',e=>{
+  const tg=e.target;
+  if(!tg||typeof tg.closest!=='function')return;
+  // 数学面板内部、公式按钮、math-field、以及 MathLive 虚拟键盘都不要关闭面板
+  if(tg.closest('#mathPanel')||tg.closest('math-field')
+     ||tg.closest('.ML__keyboard')||tg.closest('[part="keyboard"]')||tg.closest('.MLK__')
+     ||tg.closest('#plotSettings')||tg.closest('.insert-menu')){
+    return;
+  }
+  mathPanel.classList.remove('show');
+});
+
+function getMathExpr(){
+  return latexToExpr(currentInputText());
+}
+
+// --- 求解按钮 ---
+document.getElementById('mathSolveBtn').onclick=()=>{
+  mathResultEl.innerHTML='';
+  const latex=currentInputText();
+  if(!latex||!latex.trim()){showMathErr('请先输入公式');return;}
+  const expr=getMathExpr();
+
+  // 处理等式：左边 = 右边
+  let eqExpr=expr,eqVars=[];
+  if(expr.includes('=')){
+    const parts=expr.split('=');
+    if(parts.length!==2){showMathErr('只支持一个等号');return;}
+    eqExpr=`(${parts[0]})-(${parts[1]})`;
+    eqVars=findVars(eqExpr);
+  }else{
+    eqVars=findVars(expr);
+  }
+
+  if(eqVars.length===0){
+    // 纯算式：直接求值
+    try{
+      const val=math.evaluate(expr.replace(/\^/g,'^'));
+      showMathResult('结果', String(round(Number(val))));
+    }catch(e){showMathErr('无法计算：'+e.message);}
+    return;
+  }
+  if(eqVars.length>1){
+    showMathErr('含有多个未知数（'+eqVars.join('、')+'），暂不支持');
+    return;
+  }
+  const v=eqVars[0];
+  try{
+    // 先试解析式化简
+    let simplified='';
+    try{simplified=math.simplify(eqExpr).toString();}catch(_){}
+
+    const res=solveEquation(eqExpr,v);
+    let html='';
+    if(simplified)html+=`<div class="res-row"><span class="res-label">化简</span><code style="font-size:12.5px">${escapeHtml(simplified)}</code></div>`;
+    if(res.complex){
+      html+=`<div class="res-row"><span class="res-label">${escapeHtml(v)} =</span><code>${escapeHtml(res.complexStr)}</code></div>`;
+    }else if(res.note){
+      html+=`<div class="res-row"><span class="res-label">结论</span><code>${escapeHtml(res.note)}</code></div>`;
+    }else if(res.solutions.length){
+      const ss=res.solutions.map(x=>`${v} = ${x}`).join('，');
+      html+=`<div class="res-row"><span class="res-label">解</span><code>${escapeHtml(ss)}</code></div>`;
+      if(res.type==='numeric')html+=`<div class="res-row"><span class="err" style="color:var(--text-3)">（数值近似解）</span></div>`;
+    }else{
+      html+=`<div class="res-row"><span class="err">没有找到实数解</span></div>`;
+    }
+    mathResultEl.innerHTML=html;
+    mathResultEl.classList.add('show');
+  }catch(e){
+    showMathErr('求解失败：'+e.message);
+  }
+};
+function showMathErr(msg){
+  mathResultEl.innerHTML=`<div class="res-row"><span class="err">${escapeHtml(msg)}</span></div>`;
+  mathResultEl.classList.add('show');
+}
+function showMathResult(label,val){
+  mathResultEl.innerHTML=`<div class="res-row"><span class="res-label">${escapeHtml(label)}</span><code style="font-size:13px">${escapeHtml(val)}</code></div>`;
+  mathResultEl.classList.add('show');
+}
+function escapeHtml(s){
+  return String(s).replace(/[&<>"']/g,function(c){
+    var map={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
+    return map[c]||c;
+  });
+}
+
+// --- 画图按钮 ---
+// 画图：直接把函数图像插入画布
+document.getElementById('mathPlotBtn').onclick=()=>{
+  mathResultEl.innerHTML='';
+  const expr=getMathExpr();
+  if(!expr||!expr.trim()){showMathErr('请先输入函数，例如 x^2');return;}
+  const parsed=expr.includes('=')?expr.split('=')[1]||'':expr;
+  const vars=findVars(parsed);
+  if(vars.length===0){showMathErr('没有找到变量 x，无法画图');return;}
+  if(vars.length>1){showMathErr('只能画单变量的函数（当前有 '+vars.join('、')+'）');return;}
+
+  let w;
+  if(pendingInsertPos){
+    w=pendingInsertPos;
+  }else{
+    const wrap=document.getElementById('canvasWrap');
+    const wr=wrap.getBoundingClientRect();
+    w=screenToWorld(wr.width/2-160,wr.height/2-100);
+  }
+
+  const raw=currentInputText().trim();   // 原文，resetInputPanel 前取好
+  pushUndo();
+  const plot=createPlotObj(w.x,w.y,parsed,vars[0]);
+  if(!plot){showMathErr('画图失败，请检查函数表达式');return;}
+  // 原函数以文字形式放在图像上方（同一个撤销点，一次撤销一起消失）
+  // 用 linkId 把两者绑定：双击标签改表达式，退出编辑后图像跟着重绘
+  // 函数标签用 MathLive 渲染成数学字体（斜体 x、上标等），和公式对象同一套
+  const label=raw.includes('=')?raw:('y = '+raw);
+  const labelEl=createMathObj(w.x,w.y-40,label,{color:inputColor});
+  const linkId='lnk'+Date.now().toString(36);
+  plot.dataset.linkId=linkId;
+  labelEl.dataset.linkId=linkId;
+  addDerivButton(labelEl);   // 函数标签也要能点 f′ 求导（之前只有 restoreObjs 补挂，直接插入时漏了）
+  selectObj(null);   // 不自动选中
+  mathPanel.classList.remove('show');
+  toast('已插入函数图像 y = '+parsed);
+  pendingInsertPos=null;
+  resetInputPanel();
+};
+
+// --- 插入画板按钮 ---
+// ===== 自动识别：这段内容像不像数学公式 =====
+function looksLikeMath(text){
+  const t=String(text||'').trim();
+  if(!t)return false;
+  // 含中文 → 一定不是公式
+  if(/[一-龥]/.test(t))return false;
+  // 含 LaTeX 命令、上标、下标、花括号 → 是公式
+  if(/[\\^_{}]/.test(t))return true;
+  // 含等号/不等号 → 是公式（有字母或数字）
+  if(/[=<>≤≥≠]/.test(t)&&/[0-9a-zA-Z]/.test(t))return true;
+  // 含数学运算符 → 是公式
+  if(/[+\-*/×÷]/.test(t))return true;
+  // 纯数学符号组合
+  if(/^[0-9a-zA-Z+\-*/×÷().,\s]+$/.test(t)){
+    if(/^[a-zA-Z]$/.test(t))return true;             // 单个字母
+    if(/^\d+(\.\d+)?$/.test(t))return true;          // 纯数字
+    if(/^[a-zA-Z]{2,}$/.test(t))return false;        // 纯字母单词→文字
+    return true;
+  }
+  return false;
+}
+
+// 统一取当前输入的文本（优先 LaTeX）
+// 数学模式时以 math-field 为准（那里才有真正的 LaTeX），否则读 textarea
+function mathFieldEl(){return document.getElementById('mathInput');}
+function inMathMode(){
+  const w=document.querySelector('.math-input-wrap');
+  return !!(w&&w.classList.contains('show-math'));
+}
+function currentInputText(){
+  if(inMathMode()){
+    const mf=mathFieldEl();
+    if(mf)return mf.value||'';
+  }
+  const ta=document.getElementById('textInput');
+  return ta?(ta.value||''):'';
+}
+
+// ===== 类型切换（文字 / 公式）=====
+let inputType='text';   // text | math（只影响按钮和键盘，输入框始终是 textarea）
+let inputColor='#1D1B20';   // 待插入文字的颜色
+
+// ===== 输入面板的颜色选择 =====
+function applyInputColor(v){
+  inputColor=v.toUpperCase();
+  const picker=document.getElementById('inputColorPicker');
+  if(picker)picker.value=v;
+  document.querySelectorAll('#inputSwatches .icr-swatch').forEach(s=>{
+    s.classList.toggle('sel',s.dataset.color.toUpperCase()===inputColor);
+  });
+  // 输入框里的文字实时预览颜色
+  const ta=document.getElementById('textInput');
+  if(ta)ta.style.color=v;
+}
+document.querySelectorAll('#inputSwatches .icr-swatch').forEach(s=>{
+  s.onclick=e=>{e.stopPropagation();applyInputColor(s.dataset.color);};
+});
+const inputColorPickerEl=document.getElementById('inputColorPicker');
+if(inputColorPickerEl){
+  inputColorPickerEl.oninput=()=>applyInputColor(inputColorPickerEl.value);
+}
+let autoDetected=true;
+
+// 切换模式：只改界面提示和按钮，不换输入框（避免系统输入法与数学键盘冲突）
+function setInputType(t,manual){
+  inputType=t;
+  document.querySelectorAll('#typeTabs .type-tab').forEach(b=>{
+    b.classList.toggle('active',b.dataset.type===t);
+  });
+  const kbBtn=document.getElementById('mathKbdBtn');
+  const hint=document.getElementById('mathHint');
+
+  const wrap=document.querySelector('.math-input-wrap');
+  const ta=document.getElementById('textInput');
+  const mf=mathFieldEl();
+
+  if(t==='math'){
+    if(kbBtn)kbBtn.style.display='';
+    hint.innerHTML='公式模式：点右侧键盘按钮输入数学符号，或用系统输入法直接打。';
+    // 只有手动点「公式」标签才把输入框换成 math-field；
+    // 自动识别不换，否则打字打到一半输入框会跳走。
+    if(manual&&wrap&&mf&&ta){
+      mf.value=ta.value||'';          // 已有内容带过去
+      wrap.classList.add('show-math');
+      mf.style.setProperty('--caret-color','var(--accent)');
+      setTimeout(()=>{try{mf.focus();}catch(_){}},30);
+    }
+  }else{
+    if(kbBtn)kbBtn.style.display='none';
+    if(window.mathVirtualKeyboard){
+      try{mathVirtualKeyboard.hide();}catch(_){}
+    }
+    // 切回文字：把公式转成可读文本写回 textarea（不能塞原始 latex，
+    // 否则 \div 会被 latexToExpr 转成 /，用户看到"÷ 变成了 /"）
+    if(wrap&&mf&&ta&&wrap.classList.contains('show-math')){
+      ta.value=latexToReadable(mf.value||'');
+      wrap.classList.remove('show-math');
+      ta.focus();
+    }
+    hint.innerHTML='文字模式：输入普通文字，会自动识别数学表达式。';
+  }
+  if(manual)autoDetected=false;
+}
+
+// 自动识别：只是判断当前内容像不像公式，决定是否显示数学键盘按钮
+function checkAutoType(){
+  if(!autoDetected)return;
+  const ta=document.getElementById('textInput');
+  const val=ta?(ta.value||''):'';
+  const want=looksLikeMath(val)?'math':'text';
+  if(want!==inputType)setInputType(want,false);
+}
+
+// ===== 文字输入框（系统输入法）=====
+const textInputEl=document.getElementById('textInput');
+textInputEl.addEventListener('input',()=>{
+  // 自动增高
+  textInputEl.style.height='auto';
+  textInputEl.style.height=Math.max(56,textInputEl.scrollHeight)+'px';
+  checkAutoType();
+});
+
+// ===== MathLive 桥梁同步 =====
+// 数学键盘按下的符号会进 math-field，这里把它转成可读文本写进 textarea。
+// 抽成公用函数：切回「文字」标签时也要用，否则 textarea 会显示原始 latex（\div），
+// 插入时被 latexToExpr 转成 / —— 用户看到的"÷ 变成 /"就是这个。
+function latexToReadable(latex){
+  return String(latex||'')
+    .replace(/\\left|\\right/g,'')
+    .replace(/\\times/g,'×').replace(/\\div/g,'÷').replace(/\\cdot/g,'·')
+    .replace(/\\pi/g,'π').replace(/\\alpha/g,'α').replace(/\\beta/g,'β')
+    .replace(/\\theta/g,'θ').replace(/\\infty/g,'∞')
+    .replace(/\\le/g,'≤').replace(/\\ge/g,'≥').replace(/\\ne/g,'≠')
+    .replace(/\\pm/g,'±').replace(/\\sum/g,'∑').replace(/\\int/g,'∫')
+    .replace(/\\sqrt\{([^{}]*)\}/g,'√($1)')
+    .replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)')
+    .replace(/\\(sin|cos|tan|ln|log)/g,'$1')
+    .replace(/\\to/g,'→').replace(/\\lim_\{([^{}]*)\}/g,'lim($1)')
+    .replace(/[{}]/g,'')
+    .replace(/\s+/g,'');
+}
+let syncingFromMath=false;
+mathInput.addEventListener('input',()=>{
+  if(syncingFromMath)return;
+  syncingFromMath=true;
+  try{
+    // 取 latex，转成可读文本（保留 x^2 这种写法）
+    let latex='';
+    try{latex=mathInput.getValue?mathInput.getValue('latex'):(mathInput.value||'');}catch(_){latex=mathInput.value||'';}
+    // 写入 textarea（覆盖）
+    textInputEl.value=latexToReadable(latex);
+    textInputEl.style.height='auto';
+    textInputEl.style.height=Math.max(56,textInputEl.scrollHeight)+'px';
+    checkAutoType();
+  }finally{
+    syncingFromMath=false;
+  }
+});
+// 回车插入（Shift+Enter 换行）
+textInputEl.addEventListener('keydown',e=>{
+  if((e.key==='Enter'||e.keyCode===13)&&!e.shiftKey){
+    e.preventDefault();
+    e.stopPropagation();
+    document.getElementById('mathInsertBtn').click();
+  }
+});
+
+// 回车自动插入（公式输入框）
+mathInput.addEventListener('keydown',e=>{
+  if(e.key==='Enter'||e.keyCode===13){
+    e.preventDefault();
+    e.stopPropagation();
+    document.getElementById('mathInsertBtn').click();
+  }
+});
+// 轮询兜底：MathLive 某些修改路径不派发 input 事件
+setInterval(()=>{
+  if(!mathPanel.classList.contains('show'))return;
+  const v=mathInput.value||'';
+  if(v!==window.__lastInputVal){
+    window.__lastInputVal=v;
+    checkAutoType();
+  }
+},400);
+
+// 点标签手动切换
+document.querySelectorAll('#typeTabs .type-tab').forEach(btn=>{
+  btn.onclick=e=>{
+    e.stopPropagation();
+    autoDetected=false;
+    setInputType(btn.dataset.type,true);
+  };
+});
+
+// 键盘按钮：点才弹数学键盘
+document.getElementById('mathKbdBtn').onclick=e=>{
+  e.stopPropagation();
+  const btn=e.currentTarget;
+  if(!window.mathVirtualKeyboard)return;
+  try{
+    if(mathVirtualKeyboard.visible){
+      mathVirtualKeyboard.hide();
+      btn.classList.remove('active');
+      return;
+    }
+    // 关键：数学键盘只往 math-field 里写，所以必须先切到 math-field，
+    // 并且给它 inputmode=none，免得系统输入法跟着弹出来一起抢输入。
+    const wrap=document.querySelector('.math-input-wrap');
+    const ta=document.getElementById('textInput');
+    const mf=mathFieldEl();
+    if(wrap&&mf&&ta&&!wrap.classList.contains('show-math')){
+      mf.value=ta.value||'';
+      wrap.classList.add('show-math');
+    }
+    if(mf){
+      mf.setAttribute('inputmode','none');
+      try{mf.focus();}catch(_){}
+    }
+    mathVirtualKeyboard.show();
+    btn.classList.add('active');
+  }catch(err){console.warn(err);}
+};
+// 键盘可见状态变化时同步按钮高亮
+if(window.mathVirtualKeyboard){
+  try{
+    mathVirtualKeyboard.addEventListener('visibilitychange',()=>{
+      const b=document.getElementById('mathKbdBtn');
+      if(b)b.classList.toggle('active',mathVirtualKeyboard.visible);
+      if(mathVirtualKeyboard.visible)ensureKbdCloseBtn();
+      // 键盘占屏幕底部一大块：显示后要把面板推到它上方，收起后还原。
+      setTimeout(fitPanelAboveKeyboard,60);
+      setTimeout(fitPanelAboveKeyboard,260);
+    });
+  }catch(_){}
+  // 兜底轮询：键盘可见时确保收起按钮存在；
+  // 同时检测键盘显隐变化 —— MathLive 0.111 的 visibilitychange 实测不派发，
+  // 只能自己轮询 visible，否则面板永远不会给键盘让位。
+  let __kbdWasVisible=false;
+  setInterval(()=>{
+    if(!window.mathVirtualKeyboard)return;
+    const vis=!!mathVirtualKeyboard.visible;
+    if(vis)ensureKbdCloseBtn();
+    if(vis!==__kbdWasVisible){
+      __kbdWasVisible=vis;
+      fitPanelAboveKeyboard();
+      // 键盘有动画，落位后再量一次
+      if(vis)setTimeout(fitPanelAboveKeyboard,300);
+    }
+  },350);
+}
+
+// ===== 插入按钮：按类型决定插入文字还是公式 =====
+document.getElementById('mathInsertBtn').onclick=()=>{
+  const raw=currentInputText();
+  if(!raw||!raw.trim()){showMathErr('请先输入内容');return;}
+
+  // 最终类型：手动指定优先，否则自动判断
+  const finalType=autoDetected?(looksLikeMath(raw)?'math':'text'):inputType;
+
+  // 插入位置：优先用用户点选的位置，否则用画布中心
+  let w;
+  if(pendingInsertPos){
+    w=pendingInsertPos;
+  }else{
+    const wrap=document.getElementById('canvasWrap');
+    const wr=wrap.getBoundingClientRect();
+    w=screenToWorld(wr.width/2-160,wr.height/2-100);
+  }
+
+  if(finalType==='text'){
+    pushUndo();
+    // 带上面板里选的颜色
+    const el=createTextObj(w.x,w.y,raw,{color:inputColor});
+    // 不自动选中，避免一插入就显示紫色选中框
+    selectObj(null);
+    mathPanel.classList.remove('show');
+    toast('已插入文字');
+    pendingInsertPos=null;
+    resetInputPanel();
+    return;
+  }
+
+  const expr=latexToExpr(raw);
+  pushUndo();
+  const el=createMathObj(w.x,w.y,raw);
+  selectObj(null);   // 不自动选中，避免显示选中框
+  mathPanel.classList.remove('show');
+  toast('已插入公式');
+  pendingInsertPos=null;
+  resetInputPanel();
+};
+
+function resetInputPanel(){
+  const ta=document.getElementById('textInput');
+  if(ta)ta.value='';
+  const mf=mathFieldEl();
+  if(mf)mf.value='';
+  const wrap=document.querySelector('.math-input-wrap');
+  if(wrap)wrap.classList.remove('show-math');
+  applyInputColor('#1D1B20');   // 颜色恢复默认黑
+  autoDetected=true;
+  setInputType('text',false);
+  autoDetected=true;
+  mathResultEl.innerHTML='';
+  mathResultEl.classList.remove('show');
+}
+
+
+// --- 公式对象 ---
+function createMathObj(wx,wy,latex,opts){
+  const el=document.createElement('div');
+  el.className='obj math-obj';
+  el.dataset.baseScale='1';
+  el.dataset.fontSize='18';
+  const col=(opts&&opts.color)||'';
+  if(col)el.dataset.color=col;
+  placeObj(el,wx,wy);
+  const mf=document.createElement('math-field');
+  mf.setAttribute('read-only','');
+  // manual：聚焦不自动弹键盘（auto 模式下键盘收起后会被重新弹出，收不住）。
+  // 改由双击编辑时显式 show，收起/退出时 blur+hide，彻底避免"收起来又弹回来"。
+  mf.setAttribute('virtual-keyboard-mode','manual');
+  // MathLive 0.111 实际认的是 math-virtual-keyboard-policy（属性+property 一起设更稳）。
+  // 只设 virtual-keyboard-mode 的话策略仍是 auto：输入框一聚焦键盘就自己弹回来。
+  mf.setAttribute('math-virtual-keyboard-policy','manual');
+  try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
+  mf.setAttribute('inputmode','none');
+  // 强制去掉 MathLive 自带的灰色边框（用行内样式，优先级最高）
+  mf.style.setProperty('border','none','important');
+  mf.style.setProperty('outline','none','important');
+  mf.style.setProperty('background','transparent','important');
+  mf.style.setProperty('box-shadow','none','important');
+  try{mf.value=latex;}catch(_){mf.setAttribute('value',latex);}
+  if(col){el.style.color=col;mf.style.setProperty('color',col,'important');}
+  el.appendChild(mf);
+  objLayer.appendChild(el);
+  attachObjBehavior(el,'math');
+  // 双击编辑：只进入编辑态，不自动弹键盘（用户要求"点键盘按钮才弹"）。
+  // manual 模式下聚焦不会自动弹，所以键盘收得住；需要符号时用户自己点键盘按钮。
+  const enterEdit=()=>{
+    if(el.classList.contains('editing'))return;
+    el.classList.add('editing');
+    mf.removeAttribute('read-only');
+    mf.focus();
+  };
+  el.addEventListener('dblclick',ev=>{ev.stopPropagation();enterEdit();});
+  // 平板：系统不一定把触摸双击派发成 dblclick（文字对象早就有这套兜底，
+  // 数学对象换成 MathLive 渲染后漏了，导致"双击改不了函数"）。自己判定。
+  let mDown=null,mLast=null;
+  el.addEventListener('pointerdown',ev=>{
+    if(ev.pointerType!=='touch'){mDown=null;return;}
+    if(el.classList.contains('editing'))return;
+    // 手柄/删除/求导按钮不算
+    if(ev.target.closest&&(ev.target.closest('.obj-handle')||ev.target.closest('.obj-del')||ev.target.closest('.obj-deriv')))return;
+    mDown={x:ev.clientX,y:ev.clientY,t:performance.now()};
+  },true);
+  el.addEventListener('pointerup',ev=>{
+    if(ev.pointerType!=='touch'||!mDown)return;
+    if(el.classList.contains('editing'))return;
+    const moved=Math.hypot(ev.clientX-mDown.x,ev.clientY-mDown.y);
+    const held=performance.now()-mDown.t;
+    const wasTap=(moved<12&&held<320);
+    mDown=null;
+    if(!wasTap){mLast=null;return;}
+    const now=performance.now();
+    if(mLast&&now-mLast.t<420&&Math.hypot(ev.clientX-mLast.x,ev.clientY-mLast.y)<40){
+      mLast=null;
+      enterEdit();
+    }else{
+      mLast={x:ev.clientX,y:ev.clientY,t:now};
+    }
+  },true);
+  // 统一的退出编辑逻辑
+  const exitEdit=()=>{
+    if(!el.classList.contains('editing'))return;
+    el.classList.remove('editing');
+    mf.setAttribute('read-only','');
+    // 收起键盘并失焦：manual 模式下失焦后不会再被弹回
+    try{mf.blur();}catch(_){}
+    if(window.mathVirtualKeyboard){try{mathVirtualKeyboard.hide();}catch(_){}}
+    if(!mf.value.trim()){el.remove();selectObj(null);return;}
+    syncLinkedPlots(el);
+  };
+  el._exitMathEdit=exitEdit;
+
+  // MathLive 的 blur 不一定派发 DOM 事件，多挂几个来源
+  mf.addEventListener('blur',exitEdit);
+  mf.addEventListener('focusout',exitEdit);
+  mf.addEventListener('change',()=>syncLinkedPlots(el));
+  // 实时联动：input 事件 + 轮询兜底（MathLive 某些变更路径不派发 input）
+  const scheduleSync=()=>{
+    if(!el.classList.contains('editing'))return;
+    clearTimeout(el._syncTimer);
+    el._syncTimer=setTimeout(()=>syncLinkedPlots(el),300);
+  };
+  mf.addEventListener('input',scheduleSync);
+  // 编辑期间每 400ms 检查一次内容是否变化
+  el._watchTimer=setInterval(()=>{
+    if(!el.classList.contains('editing'))return;
+    const v=el._mathField.value;
+    if(el._lastLatex!==v){
+      el._lastLatex=v;
+      scheduleSync();
+    }
+  },400);
+  // 兜底：点击文档其它地方就退出
+  el._mathField=mf;
+  return el;
+}
+
+// 找出与该对象（公式或函数文字标签）关联的图像对象并重绘
+function syncLinkedPlots(srcEl){
+  const targetId=srcEl.dataset.linkId;
+  if(!targetId)return;
+  const plot=document.querySelector('.plot-obj[data-link-id="'+targetId+'"]');
+  if(!plot)return;
+  try{
+    // 源可能是 math-obj（读 latex）或带 linkId 的文字标签（读文本），统一转表达式
+    let srcText;
+    if(srcEl._mathField)srcText=srcEl._mathField.value;
+    else{const inner=srcEl.querySelector('.txt-inner');srcText=inner?inner.textContent:'';}
+    if(!srcText||!srcText.trim())return;
+    const expr=latexToExpr(srcText);
+    // 等式取右边；纯函数直接用
+    const parsed=expr.includes('=')?(expr.split('=')[1]||''):expr;
+    const vars=findVars(parsed);
+    if(vars.length!==1)return;
+    plot.dataset.expr=parsed;
+    plot.dataset.varName=vars[0];
+    const cvEl=plot.querySelector('canvas');
+    const W=Math.round(parseFloat(plot.dataset.w||PLOT_W)*scale);
+    const H=Math.round(parseFloat(plot.dataset.h||PLOT_H)*scale);
+    drawPlotToCanvas(cvEl,parsed,vars[0],W,H,
+      parseFloat(plot.dataset.xmin||'-10'),parseFloat(plot.dataset.xmax||'10'));
+    // 有求导绑定：导函数标签和导函数图像也跟着重新求导
+    updateDerivGroup(srcEl,parsed,vars[0]);
+    toast('图像已随公式更新');
+  }catch(e){
+    console.warn('同步图像失败',e);
+  }
+}
+
+// --- 函数图像对象 ---
+function createPlotObj(wx,wy,expr,varName){
+  const el=document.createElement('div');
+  el.className='obj plot-obj';
+  el.dataset.baseScale='1';
+  placeObj(el,wx,wy);
+  el.style.width=PLOT_W+'px';
+  el.style.height=PLOT_H+'px';
+  el.dataset.w=PLOT_W;
+  el.dataset.h=PLOT_H;
+  el.dataset.xmin='-10';
+  el.dataset.xmax='10';
+  const cvEl=document.createElement('canvas');
+  el.appendChild(cvEl);
+  // 和插入的图片一样放到 imgLayer（z=0，在画笔层 z=2 之下）：
+  // 这样笔迹画在画布上会显示在图像"上面"，而不是被图像的白底盖住。
+  document.getElementById('imgLayer').appendChild(el);
+  try{
+    drawPlotToCanvas(cvEl,expr,varName,PLOT_W,PLOT_H,-10,10);
+  }catch(e){el.remove();return null;}
+  attachObjBehavior(el,'plot');
+  el.dataset.expr=expr;
+  el.dataset.varName=varName;
+  // 右键 / 双击打开刻度设置
+  el.addEventListener('dblclick',ev=>{
+    ev.stopPropagation();
+    openPlotSettings(el);
+  });
+  return el;
+}
+
+// 刻度范围设置浮层
+function openPlotSettings(el){
+  const old=document.getElementById('plotSettings');
+  if(old)old.remove();
+  const pop=document.createElement('div');
+  pop.id='plotSettings';
+  pop.style.cssText='position:fixed;z-index:9999;background:#fff;border:1px solid #E4E4E7;'
+    +'border-radius:12px;padding:14px;box-shadow:0 8px 32px rgba(0,0,0,.18);width:250px;'
+    +'font-size:13px;font-family:inherit';
+  const r=el.getBoundingClientRect();
+  pop.style.left=Math.min(r.left,window.innerWidth-262)+'px';
+  pop.style.top=Math.min(r.bottom+8,window.innerHeight-220)+'px';
+
+  pop.innerHTML=`
+    <div style="font-size:11px;color:#9A9AA2;letter-spacing:.4px;margin-bottom:10px">坐标范围</div>
+    <div style="display:flex;gap:8px;margin-bottom:10px">
+      <label style="flex:1;color:#6B6B72;font-size:12px">x 最小
+        <input id="psXmin" type="number" value="${el.dataset.xmin||-10}" style="width:100%;margin-top:4px;padding:6px 8px;border:1px solid #E4E4E7;border-radius:6px;font-size:13px">
+      </label>
+      <label style="flex:1;color:#6B6B72;font-size:12px">x 最大
+        <input id="psXmax" type="number" value="${el.dataset.xmax||10}" style="width:100%;margin-top:4px;padding:6px 8px;border:1px solid #E4E4E7;border-radius:6px;font-size:13px">
+      </label>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button id="psApply" style="flex:1;height:34px;border-radius:8px;border:none;background:#6C4CF1;color:#fff;font-size:13px;font-weight:600;cursor:pointer">应用</button>
+      <button id="psCancel" style="flex:1;height:34px;border-radius:8px;border:1px solid #E4E4E7;background:#fff;color:#6B6B72;font-size:13px;cursor:pointer">取消</button>
+    </div>`;
+  document.body.appendChild(pop);
+
+  pop.onclick||pop.addEventListener('click',e=>e.stopPropagation());
+  pop.querySelector('#psApply').onclick=()=>{
+    let a=parseFloat(pop.querySelector('#psXmin').value);
+    let b=parseFloat(pop.querySelector('#psXmax').value);
+    if(!isFinite(a)||!isFinite(b)||a>=b){toast('范围无效：最小值要小于最大值');return;}
+    el.dataset.xmin=String(a);
+    el.dataset.xmax=String(b);
+    const cvEl=el.querySelector('canvas');
+    drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',
+      Math.round(parseFloat(el.dataset.w)*scale),
+      Math.round(parseFloat(el.dataset.h)*scale),a,b);
+    pop.remove();
+    toast('范围已更新：x ∈ ['+a+', '+b+']');
+  };
+  pop.querySelector('#psCancel').onclick=()=>pop.remove();
+  setTimeout(()=>{
+    document.addEventListener('pointerdown',function close(ev){
+      if(!pop.contains(ev.target)){pop.remove();document.removeEventListener('pointerdown',close);}
+    });
+  },50);
+}
+
+
+const textToolBtn=document.getElementById('textTool');
+// 工具栏「插入图片」
+document.getElementById('imageTool').onclick=function(){
+  closeAllPanels();
+  Object.values(tools).forEach(v=>v.btn.classList.remove('active'));
+  document.querySelectorAll('.tool.active').forEach(t=>t.classList.remove('active'));
+  const f=document.getElementById('imageFile');
+  f.value='';
+  f.click();
+};
+
+// 工具栏「插入文字」：先让用户点画布选位置，再弹面板选文字/公式
+textToolBtn.onclick=function(){
+  closeAllPanels();
+  Object.values(tools).forEach(v=>v.btn.classList.remove('active'));
+  document.querySelectorAll('.tool.active').forEach(t=>t.classList.remove('active'));
+  textToolBtn.classList.add('active');
+  insertMode='place';
+  objLayer.classList.add('editing');
+  toast('点击画布选择插入位置');
+};
+
+// 简单的浮动提示
+let toastEl=null,toastTimer=null;
+function toast(msg){
+  if(!toastEl){
+    toastEl=document.createElement('div');
+    toastEl.style.cssText='position:fixed;left:50%;bottom:40px;transform:translateX(-50%);'
+      +'background:rgba(29,27,32,.92);color:#fff;padding:10px 18px;border-radius:10px;'
+      +'font-size:13px;z-index:9999;pointer-events:none;transition:opacity .2s;box-shadow:0 4px 16px rgba(0,0,0,.2)';
+    document.body.appendChild(toastEl);
+  }
+  toastEl.textContent=msg;
+  toastEl.style.opacity='1';
+  clearTimeout(toastTimer);
+  toastTimer=setTimeout(()=>{toastEl.style.opacity='0';},2200);
+}
+
+// ============ 初始化 ============
+applyColor('#1D1B20');
+resizeCanvas();
+updateUndoRedo();
+// 重开 App 时恢复上次那篇笔记的内容（放在这里：所有 let/const 都已初始化，
+// 不会触发 TDZ；resizeCanvas 也已执行，canvas 尺寸正确）
+if(notes.length>0&&currentNoteId){
+  const cur=notes.find(x=>x.id===currentNoteId);
+  if(cur)loadCanvasFromNote(cur);
+}
+window.addEventListener('resize',()=>{resizeCanvas();});
+
+// 切后台 / 关闭页面时立即落盘（安卓 WebView 里 pagehide 不一定触发，
+// 再挂一个 visibilitychange 兜底）
+document.addEventListener('pagehide',()=>{try{flushCanvasSave();}catch(_){}});
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){try{flushCanvasSave();}catch(_){}}
+});
+
+// 防止页面滚动/缩放
+document.addEventListener('gesturestart',e=>e.preventDefault());
+})();
+</script>
+</body>
+</html>
