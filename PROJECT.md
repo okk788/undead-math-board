@@ -11,7 +11,7 @@
 
 - 包名：`com.memo.handwritten`，应用名「亡灵数学画板」（2026-11-25 从「手写备忘录」改名，三处需同步：`www/index.html` 的 `<title>`、`capacitor.config.json` 的 `appName`、`android/app/src/main/res/values/strings.xml` 的 `app_name` + `title_activity_main`）
 - 目标设备：**联想小新 Pad Pro（国行，无 Google 服务）**，也兼容手机
-- 当前状态：**v1.1 开发中**（versionName `1.1`，versionCode 11251251）。v1.0 已提交为 `628ff44`，1.1 的改动尚未提交。仓库无远程，仅本地保管
+- 当前状态：**v1.1 已提交**（commit `97769c9`，versionName `1.1`，versionCode 11251252）。v1.0 为 `628ff44`。仓库无远程，仅本地保管
 - 用户是中文使用者，**必须用简体中文交流**
 
 ---
