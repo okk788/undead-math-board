@@ -2466,6 +2466,10 @@ function selectObj(el){
 document.addEventListener('pointerdown',e=>{
   const tg=e.target;
   if(!tg||typeof tg.closest!=='function')return;
+  // ★ 点在 MathLive 虚拟键盘上时绝不能走"点空白处取消选中/退出编辑"的逻辑：
+  // 键盘不在 .obj 里，会被判成"点了别处" → 直接调 _exitMathEdit()，
+  // 把 read-only 设回去并 hide() 键盘，结果按键一个都输不进去。
+  if(tg.closest('.ML__keyboard')||tg.closest('[part="keyboard"]')||tg.closest('.MLK__'))return;
   if(!tg.closest('.obj')&&!tg.closest('.obj-handle')&&!tg.closest('.obj-del')){
     // 图片在画布下面：双击进入拖动模式的那一下，event.target 是画布本身。
     // 如果这里无条件取消选中，图片刚被选中就立刻被取消，永远进不了拖动模式。
@@ -3122,7 +3126,7 @@ if(window.mathVirtualKeyboard){
   // 单一布局：数字 + 运算符 + 常用函数 + 希腊字母 + 高级符号
   mathVirtualKeyboard.layouts=[
     {label:'数学',rows:[
-      ['7','8','9','\\div','\\times','\\left(','\\right)','[backspace]'],
+      ['7','8','9','\\div','\\times','\\left(','\\right)','[left]','[right]','[backspace]'],
       ['4','5','6','+','-','\\frac{#@}{#?}','='],
       ['1','2','3','^{#0}','_{#0}','\\sqrt{#0}','\\pi'],
       ['0','.','x','y','\\sin','\\cos','\\tan'],
@@ -3130,7 +3134,7 @@ if(window.mathVirtualKeyboard){
       ['\\le','\\ne','\\pm','\\sum','\\int','\\lim_{#?\\to#?}','\\to'],
     ]},
     {label:'数字',rows:[
-      ['7','8','9','[backspace]'],
+      ['7','8','9','[left]','[right]','[backspace]'],
       ['4','5','6'],
       ['1','2','3'],
       ['0','.','-'],
@@ -3928,6 +3932,12 @@ function setInputType(t,manual){
 // 自动识别：只是判断当前内容像不像公式，决定是否显示数学键盘按钮
 function checkAutoType(){
   if(!autoDetected)return;
+  // 数学键盘正在使用中：绝不自动切走。
+  // 切到文字模式会执行 mathVirtualKeyboard.hide()，表现为
+  // “点一下按键键盘就自己收起来”——按 sin/cos/ln/α 这类纯字母或希腊字母时
+  // looksLikeMath() 判成“不是数学”，就会触发。
+  if(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible)return;
+  if(syncingFromMath)return;
   const ta=document.getElementById('textInput');
   const val=ta?(ta.value||''):'';
   const want=looksLikeMath(val)?'math':'text';
@@ -4206,9 +4216,19 @@ function createMathObj(wx,wy,latex,opts){
   };
   el._exitMathEdit=exitEdit;
 
-  // MathLive 的 blur 不一定派发 DOM 事件，多挂几个来源
-  mf.addEventListener('blur',exitEdit);
-  mf.addEventListener('focusout',exitEdit);
+  // MathLive 的 blur 不一定派发 DOM 事件，多挂几个来源。
+  // ★ 但点虚拟键盘时 math-field 必然失焦，若此时直接 exitEdit：
+  //   ① 编辑态被取消 ② read-only 被设回去 ③ 键盘被 hide()，按键根本输不进去。
+  // 所以键盘可见期间失焦 = 用户在用键盘，把焦点还回去、不要退出编辑。
+  const onMfBlur=()=>{
+    if(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible){
+      setTimeout(()=>{try{mf.focus();}catch(_){}},0);
+      return;
+    }
+    exitEdit();
+  };
+  mf.addEventListener('blur',onMfBlur);
+  mf.addEventListener('focusout',onMfBlur);
   mf.addEventListener('change',()=>syncLinkedPlots(el));
   // 实时联动：input 事件 + 轮询兜底（MathLive 某些变更路径不派发 input）
   const scheduleSync=()=>{

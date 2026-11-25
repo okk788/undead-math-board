@@ -11,7 +11,7 @@
 
 - 包名：`com.memo.handwritten`，应用名「亡灵数学画板」（2026-11-25 从「手写备忘录」改名，三处需同步：`www/index.html` 的 `<title>`、`capacitor.config.json` 的 `appName`、`android/app/src/main/res/values/strings.xml` 的 `app_name` + `title_activity_main`）
 - 目标设备：**联想小新 Pad Pro（国行，无 Google 服务）**，也兼容手机
-- 当前状态：**v1.0 正式版已提交**（commit `01ca85b`，versionName `1.0`，versionCode 11251250，笔迹为矢量存储）。仓库无远程，仅本地保管
+- 当前状态：**v1.1 开发中**（versionName `1.1`，versionCode 11251251）。v1.0 已提交为 `628ff44`，1.1 的改动尚未提交。仓库无远程，仅本地保管
 - 用户是中文使用者，**必须用简体中文交流**
 
 ---
@@ -30,7 +30,7 @@
 
 ### 硬性约束（违反会出事）
 
-1. **所有代码都在 `www/index.html` 一个文件里**（约 180 KB，4405 行）。不要拆文件、不要引入构建工具。
+1. **所有代码都在 `www/index.html` 一个文件里**（约 181 KB，4431 行）。不要拆文件、不要引入构建工具。
 2. **不要自己改版本号文件**。用户明确说过"你不要随便改版本我让你直接覆盖"。`www/` 里不许放版本号。
 3. **只有 git commit 才算一个正式版本**。现在是开发阶段，改动不需要 commit。
 4. 中文注释，风格与现有代码保持一致（紧凑、少空行）。
@@ -394,6 +394,12 @@ function commitStroke(){
     - 拖动图片带墨改为矢量：按「笔迹重心是否落在图片矩形内」判定整笔归属，松手把位移写进点坐标
 
 31. **存储格式与内存格式字段名必须对齐**：`strokes` 在内存里是 `{mode,brush,color,size,alpha,pts:[{x,y,w}]}`，存进 localStorage 时压缩成 `{m,b,c,s,a,p:[[x,y,w]]}` 省空间。`drawThumb()` 一开始按内存格式去读存储数据，`st.pts` 全是 undefined → 包围盒算不出来 → 直接返回 false，卡片缩略图永远画不出来（表现为「占位图标」）。修法：加 `decodeStoredStroke()` 统一解码后再画。**任何跨「内存/持久化」边界读笔迹的地方都要先解码。**
+
+32. **数学键盘按一下就自己收起，根因在自动识别**：数学键按下 → `mathInput` 的 `input` → 同步进 textarea → `checkAutoType()` → `looksLikeMath()` 判「不是数学」→ `setInputType('text')` → 走文字分支执行 `mathVirtualKeyboard.hide()`。按 `sin`/`cos`/`ln`/`α` 这类纯字母或希腊字母键必然触发（`looksLikeMath` 把「纯字母词」判为文字）。修法：`checkAutoType()` 开头加两道闸门——键盘可见时直接 return；`syncingFromMath` 为真时也 return。
+
+33. **MathLive 键盘的光标键是 `[left]` / `[right]`**：直接写进 `layouts` 的 rows 数组即可，会渲染成 `class="action hide-shift"` + `data-command="performWithFeedback(moveToPreviousChar)"`，自带 SVG 箭头图标。注意它们的 class **不含 `MLK__keycap`**，用 `.MLK__keycap` 选择器查不到，要按 `[data-command*="moveToPreviousChar"]` 定位。测试时按钮必须派发 `pointerdown`+`pointerup`，单纯 `.click()` 对 MathLive 键盘无效。
+
+34. **画布上的公式对象：点虚拟键盘会让 `math-field` 失焦 → 退出编辑**：`createMathObj` 把 `exitEdit` 挂在 `blur`/`focusout` 上，而点 MathLive 键盘必然让输入框失焦，于是「编辑态被取消 + read-only 设回去 + 键盘被 hide()」，按键根本输不进去（实测：双击进编辑后按 `5`，值仍是 `x^2`）。修法：失焦处理里判断 `mathVirtualKeyboard.visible`——键盘可见说明用户正在用键盘，把焦点还回去、不要 exitEdit。
 
 ---
 
