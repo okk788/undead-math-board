@@ -30,7 +30,7 @@
 
 ### 硬性约束（违反会出事）
 
-1. **所有代码都在 `www/index.html` 一个文件里**（约 181 KB，4431 行）。不要拆文件、不要引入构建工具。
+1. **所有代码都在 `www/index.html` 一个文件里**（约 220 KB，5250 行）。不要拆文件、不要引入构建工具。
 2. **不要自己改版本号文件**。用户明确说过"你不要随便改版本我让你直接覆盖"。`www/` 里不许放版本号。
 3. **只有 git commit 才算一个正式版本**。现在是开发阶段，改动不需要 commit。
 4. 中文注释，风格与现有代码保持一致（紧凑、少空行）。
@@ -293,6 +293,7 @@ function commitStroke(){
 - [x] 插入公式（MathLive 渲染，可双击编辑）
 - [x] 解方程（一元一次/二次，含复数根、数值解法）
 - [x] 函数画图（可插入画布，公式改图像跟着变，可调 x 范围）；**画图时自动把原函数插在图像上方**，与图像共用一个撤销点。标签用 `createMathObj` 渲染（MathLive/KaTeX 数学字体：x 斜体、上标正常），不是纯文本
+- [x] **参数滑块**（对齐 GeoGebra）：输入 `a*x^2` 时，除自变量 `x` 外的字母自动当参数，每个参数生成一条滑块（范围 −5~5，步长 0.1），拖动实时重绘。关键实现：**必须锁定 y 范围**（`dataset.ylo/yhi`），否则每次重绘都自适应 y 轴，a=1 和 a=3 会被归一化成同一形状，看着像没反应。滑块面板挂在 `#objLayer`（z=3）跟随图像，因为图像在 `imgLayer`（z=0）会被画布盖住点不到。
 - [x] **求导按钮 f′**：函数标签/图像右上角（删除键左侧），点一下在原图下方插入导函数标签（紫色，同样是数学字体）+导函数图像，同一撤销点。用 `math.derivative`+`math.simplify`；`beautifyExpr` 只美化标签显示（2*x→2x），`dataset.expr` 保留可解析式。支持任意阶导（导函数自己也带按钮）。用 `derivGroup` 把源函数标签/图像/导函数绑定，改原函数后 `updateDerivGroup` **递归**让整条导数链跟着重算（x²→x³ 时 2x→3x²、2→6x）。配对查找要兼容两条路径：普通函数靠 `linkId`，导函数没有 linkId 只能靠 `derivOf` 找配对标签
 - [x] 数学键盘「数学」「数字」两个布局都有退格键 `[backspace]`（键盘默认停在「数学」布局，别只改「数字」）
 - [x] **数学键盘不会自己弹回来**：控制策略必须用 `math-virtual-keyboard-policy="manual"`（属性 + `mf.mathVirtualKeyboardPolicy` property 都设）。`virtual-keyboard-mode="manual"` 在 MathLive 0.111 **不生效**，策略仍是 `auto` → 输入框一聚焦键盘就弹。全局再设 `mathVirtualKeyboard.mode='manual'`，并用 `MutationObserver` 兜住动态创建的 math-field
@@ -401,7 +402,67 @@ function commitStroke(){
 
 34. **画布上的公式对象：点虚拟键盘会让 `math-field` 失焦 → 退出编辑**：`createMathObj` 把 `exitEdit` 挂在 `blur`/`focusout` 上，而点 MathLive 键盘必然让输入框失焦，于是「编辑态被取消 + read-only 设回去 + 键盘被 hide()」，按键根本输不进去（实测：双击进编辑后按 `5`，值仍是 `x^2`）。修法：失焦处理里判断 `mathVirtualKeyboard.visible`——键盘可见说明用户正在用键盘，把焦点还回去、不要 exitEdit。
 
+35. **参数滑块必须锁定 y 范围**：`drawPlotToCanvas()` 每次都用采样自适应算 y 轴。带滑块时如果不锁定，`a*x^2` 在 a=1 和 a=3 下会各自归一化 → 曲线形状一模一样，用户拖动滑块"看不出任何变化"（实测像素数 978 vs 978）。修法：首次绘制后把返回的 `{ymin,ymax}` 存进 `dataset.ylo/yhi`，之后所有重绘都把它们作为 `yRange` 传入。序列化/恢复也要带上这两个字段。
+
+36. **滑块面板不能放在 `imgLayer`**：函数图像本身在 `imgLayer`（z=0），而画布 `#canvas` 是 z=2，会盖住面板导致滑块点不到。面板必须挂 `#objLayer`（z=3），并在 `syncObjs()` 末尾调 `syncParamPanels()` 按图像的世界坐标跟随。
+
+37. **文字编辑一次就换行，根因是 `toFixed(1)` 截断 + `overflow-wrap:anywhere`**：`exitEdit()` 原本无条件把当前宽度写进 `dataset.width`，而 `85.3333.toFixed(1) === '85.3'`，少掉 0.03px；`.text-obj` 又有 `max-width:400px` 和 `overflow-wrap:anywhere`，这 0.03px 的缺口足以把最后一个字挤到下一行。修法两条：
+    - 没手动拉过宽度的文字**不锁宽度**（`delete dataset.width`，让 `width:max-content` 保持自适）
+    - 手动拉过的（`dataset.manualWidth==='1'`）锁宽度时向上取整并留 0.5px 余量；`syncObjs()` 应用宽度时也加 0.5px
+
+38. **公式对象上的按钮是「插入函数图像」，不是打开相册**：`.math-plotbtn`（编辑态 `.math-obj.editing .math-plotbtn` 显示，位于公式上方 `top:-30px`），点击走 `plotFromMathObj(el)`：读 `_mathField` 的 latex → `latexToExpr` → `funcSideOf` 取函数一侧 → 自变量恒为 x、其余字母当参数 → `createPlotObj` 画在公式正下方 16px 处、左边缘对齐，位置经 `clampWorldToViewport` 钳制。复用公式的 `linkId` 绑定（改 id 时同步改滑块 `followId`，否则滑块被当孤儿删掉）；已有绑定时只 `syncLinkedPlots` 重绘，重复点击不会堆叠。手机相册图片只从工具栏「插入图片」进入（`imageFile.onchange` 放到视口中心），`window.__imgAnchorEl` 锚点路径已删除。
+
+39. **等式取哪一侧、自变量是谁——两个独立判定**：
+    - `funcSideOf(expr)`：以前固定取等号右边，于是 `ax-1000=y` 被解析成 `y`（右边只有单个字母），既无自变量也无参数 → 滑块不出现。现在按内容判断：一侧是单个字母就取另一侧；否则取含 x 的一侧；都不含 x 取右边。三处调用要同步（`parseFuncText` / 画图按钮 / `syncLinkedPlots`）。
+    - 自变量**恒为 x**：旧逻辑是"没有 x 就把第一个字母当自变量"，于是 `y=ln a` 里 `a` 成了自变量、参数为空、一条滑块都没有。现在 `varName` 固定 `'x'`，其余字母一律是参数（没有 x 时画出来是水平线，合法）。
+
+40. **`ln` 必须先于"纯字母串拆乘法"处理**：`splitGluedName` 末尾有 `if(/^[a-zA-Z]{2,}$/.test(tok)) return tok.split('').join('*')`，而 `GLUED_FUNCS` 的前缀匹配要求 `tok.length > f.length`，`'ln'` 恰好相等、匹配不到 → 被拆成 `l*n`，`ln(a)` 变成 `l*n(a)`。修法：在函数开头加 `if(tok==='ln') return 'log'`。
+
+41. **插入函数图像要做视口钳制**：`clampWorldToViewport(wx,wy,wpx,hpx)` 保证 380×260 的整块图落在可见区内（右边距 8px、顶部安全区 100px）。不做钳制时在画布靠下/靠右处插入，图会跑出屏幕，表现为"点了画图却看不见"。
+
 ---
+
+42. **参数（滑块值）挂在图像对象上，不在公式标签上**：`deriveFromEl(host)` 从公式标签求导时，`host` 是 `.math-obj` 标签，`plotParamsOf(host)` 恒为 `null`。`createPlotObj(..., plotParamsOf(host))` 收到空参数 → 首次采样时 `a` 是 undefined，每个点都算出 NaN → 导函数图像整张空白，直到拖一下滑块 `onSlide` 才写入 `dataset.params` 并出现。修法：`const paramHost = plotParamsOf(host) ? host : hostPlot;` 再从 `paramHost` 取参数，并在首次绘制后用同一次绘制的返回值锁 `dataset.ylo/yhi`。判断依据：`.plot-obj[data-deriv-of]` 创建后立刻读 canvas 像素，应有 900+ 个曲线像素，且 `dataset.params` 为 `{"a":1}` 而不是 `null`。
+
+43. **给公式插函数图像要复用公式的 linkId**：`createPlotObj` 每次都自造 `lnk...`，滑块按它挂 `dataset.followId`。要把图绑到既有公式上，就得改 `plot.dataset.linkId`，**并同步把已生成滑块的 `followId` 改成同一个值**，否则 `syncParamPanels` 找不到对应图像，会把滑块当孤儿删掉。
+
+44. **编辑态里的按钮必须挂在 pointerdown 上执行，不能等 click**：函数图像按钮位于公式框外（top:-30px），真实设备上的事件顺序是
+   `pointerdown → mousedown → 公式对象被选中 → math-field blur → exitEdit() → 移除 .editing → 按钮 display:none → pointerup/click 收不到`。
+   所以 `.math-plotbtn` 在 pointerdown 里直接调 `plotFromMathObj(el)`，并置 `el._plotPress=true`，
+   让 `onMfBlur` 提前返回、不退出编辑；`attachObjBehavior` 与触摸双击判定都要排除该按钮，否则按下会被当成拖动。
+   **用 `.click()` 做的自动化测试发现不了这个问题**——它绕过了完整的指针序列；必须用 CDP `Input.dispatchMouseEvent`（press/release）或 `Input.dispatchTouchEvent` 复现。
+
+45. **函数图像空白 = 表达式里有字母没有对应的参数值**：参数表缺项时 math.js 求值直接抛异常，采样点全变 NaN，画出来是一张白图（用户描述为"没有线"）。
+   三个触发点：①公式从 `y=ln ax` 改成 `y=ln ax-b`，`syncLinkedPlots` 只沿用旧参数表，`b` 没有值；
+   ②旧版本存下的笔记本身参数表就缺项，`restoreObjs` 重绘时又用存储里的旧参数；
+   ③`log`/`sqrt` 在负区间返回复数对象，旧代码 `typeof v==='number'` 判定为 false → 也是 NaN。
+   修法分三层：`createPlotObj` 创建时补齐、`drawPlotToCanvas` 求值作用域里兜底补齐（所有调用方共用）、
+   复数结果虚部小于 1e-9 时取实部。**把补齐放在 drawPlotToCanvas 这一层最关键** —— 画图、拖滑块、恢复、导函数、刻度设置都走它。
+   `restoreObjs` 里锁 y 范围重绘时必须用 `plotParamsOf(el)`（元素上已补齐的参数），不能用快照里的 `pParams`。
+
+46. **`inputmode="none"` 是"禁止系统输入法"的开关，不能无条件写死**：之前为了不让系统键盘和自绘数学键盘抢输入，在面板 math-field 和每个公式对象上都设了 `inputmode="none"`，并在 focus 时反复设置。结果平板上点公式输入框、双击公式对象、双击文字对象全都弹不出输入法，字母一个都打不进去。
+   正确做法是让两者互斥：`syncMathInputIme()` 在数学键盘可见时设 `none`、不可见时 `removeAttribute('inputmode')`，并在键盘显示/隐藏、模式切换、键盘按钮点击处都调用一次。
+   数学键盘弹出后要**先 blur 再改属性**，否则已经弹出的系统输入法收不掉。
+   另外 `startDrag()` 里的 `ev.preventDefault()` 会让安卓 WebView 认为手势已被消费，随后 `focus()` 也弹不出输入法 —— 所以文字/公式对象不调用 preventDefault（拖动靠 `touch-action:none` 和指针捕获就够了）。
+
+47. **参数滑块可以收起，按钮贴在图像右下角**：`.slider-toggle` 是 26px 的圆形三角按钮，由 `createParamSliders` 创建、`syncParamPanels` 统一定位（和滑块同一套 `worldToScreen`，所以平移缩放自动跟随），收起状态记在图像元素的 `dataset.slidersCollapsed` 上。折叠时只把 `.param-panel` 设成 `display:none`，不删除，参数值不会丢。清理路径（`removeParamSliders`、两处改写 `followId` 的地方）都要同时处理 `.slider-toggle`，否则会留下孤儿按钮。
+
+48. **导函数图和参数滑块都要整块留在可视区内**：导函数图默认排在原图下方（`+PLOT_H+60`），原图靠下时会直接掉出画布底边（实测导函数图 y 到 979、画布底边只有 795），连它自己的滑块和收起按钮都看不见也点不到。
+   修法：求导时先用 `clampWorldToViewport` 判断是否越界，越界就改放到原图右侧，右侧也放不下再钳回视口内。
+   滑块面板同理：`syncParamPanels` 里按整组面板的总高度算起点，总高超出画布底边时整体上移到刚好贴住底边（`maxTop = wrapH - 8 - totalH`）。
+   注意 `.slider-toggle` 本身也定位在图像右下角外侧，检查可视性时要把按钮高度算进去。
+
+49. **图像右侧的 y 范围滚动条**：`.yrange-bar`（10px 宽，贴图像右侧外沿 6px，贴边出界时收进内侧）由 `createYRangeBar` 创建、`syncYRangeBars` 定位，拖动 / 滚轮平移可见的 y 区间，双击恢复自动范围。做法是同时改 `dataset.ylo/yhi`（当前窗口）和 `dataset.yoff`（累计平移量，滑块位置靠它算），再 `redrawPlotCanvas` 重绘。
+   三个坑：①条刚创建时还没布局，`offsetHeight` 是 0 → 除以它会让拖 1px 平移一整屏（实测 ylo 飞到 -51412），必须 `Math.max(60, offsetHeight)`；②创建后要主动调一次 `syncYRangeBars`（`requestAnimationFrame` 里），否则它停在左上角、高度 1px；③恢复笔记时改写 `linkId` 的同步**不能加 `pParams` 条件**——没有参数的图（如 `x^3`）pParams 是 null，不同步的话滚动条 `followId` 是旧 id，会被当成孤儿删掉。
+   **拖动图像、拖手柄缩放图像时都要调用 `syncYRangeBars()`**：`onDragMove` 与拖手柄缩放的匿名 `pointermove` 监听器原本只调了 `syncParamPanels()`，漏了滚动条，表现为「图像移动了，右侧滚动条留在原地」。
+   **滚动条位置必须钳进可视区**：放大后图像右边缘可能已在屏幕外，只做「收进图像内侧」仍会算出视口外的 x（实测捏合放大后 left=1296，视口只有 1280，整条看不见）。现在左右上下都夹紧：先贴图像右外沿，出界改贴内沿，再出界贴视口右边界，最后兜底 `margin`。
+
+50. **数学键盘要能输入英文字母（参数 a/b/c 等）**：自绘键盘原本只有数字和函数名，用户点不出参数名。现在「数学」布局多一行常用参数 `a b c d k m n t`，并新增「字母」标签页（完整 a-z + `[backspace]`）。
+   **为什么不去修系统输入法**：MathLive 渲染出来的内部编辑元素自带 `inputmode=none`（源码里写死的 `<span inputmode=none tabindex=0>`），在外层 `math-field` 上改 `inputmode` 无效，所以平板系统输入法在公式输入框里始终弹不出来。给自绘键盘补字母是绕开这个限制的最直接做法。
+   `[backspace]` 渲染成 `.MLK__action`，不含 `MLK__keycap`，DOM 断言时不能用 keycap 选择器。
+
+51. **最右上角的「返回主界面」按钮**：`#backHomeBtn` 放在顶栏 `.topbar` 的末尾（`#moreBtn` 之后），点击与左上角「笔记库」按钮同行为（`showLibrary()`：先 `flushCanvasSave()` 落盘、再 `saveCurrentNote()`、然后 `renderLibrary()` 切到笔记库）。注意 `showLibrary` 里有 flush，直接改 `currentNoteId` 或只切 DOM 会丢内容。
+
 
 ## 九、给接手者的行为准则
 

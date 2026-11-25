@@ -301,6 +301,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 /* 编辑中：隐藏缩放手柄和删除按钮，避免干扰输入 */
 .text-obj.editing .obj-handle,
 .text-obj.editing .obj-del{display:none !important}
+/* 公式编辑态：右上角「插入函数图像」按钮（只对公式生效，文字对象不挂）。
+   点它按当前公式画一张函数图像放到公式正下方，不是打开相册。 */
+.math-obj .math-plotbtn{position:absolute;right:-2px;top:-30px;height:24px;
+  padding:0 9px 0 7px;border-radius:12px;background:var(--accent);border:1.5px solid #fff;
+  color:#fff;display:none;align-items:center;gap:4px;cursor:pointer;z-index:7;
+  font-size:11.5px;font-family:inherit;line-height:1;white-space:nowrap;
+  box-shadow:0 2px 8px rgba(0,0,0,.28);touch-action:none}
+.math-obj.editing .math-plotbtn{display:flex}
+.math-obj .math-plotbtn svg{width:12px;height:12px;stroke:#fff;fill:none;
+  stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
 /* 图片对象：放在画笔层下方，这样可以用画笔在上面标注 */
 .img-obj{cursor:move;user-select:none;-webkit-user-drag:none;z-index:-1}
@@ -372,6 +382,38 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
    都定位在容器外，裁掉就"叉号不完整"。圆角改由 canvas 自己裁。 */
 .plot-obj.selected{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .plot-obj canvas{display:block;width:100%;height:100%;touch-action:none;border-radius:5px}
+/* 参数滑块：跟随函数图像，独立放在 objLayer 上（z=3），否则会被画布盖住点不到 */
+.param-panel{position:absolute;z-index:4;pointer-events:auto;touch-action:none;
+  background:rgba(255,255,255,.97);border:1px solid var(--line);border-radius:9px;
+  padding:6px 10px;box-shadow:0 2px 10px rgba(0,0,0,.10);
+  display:flex;align-items:center;gap:9px;font-family:inherit;
+  -webkit-user-select:none;user-select:none}
+.param-panel .pp-name{font-size:13px;font-weight:600;color:var(--accent);
+  font-style:italic;min-width:14px;text-align:center;flex-shrink:0}
+.param-panel input[type=range]{flex:1;min-width:60px;height:18px;margin:0;
+  accent-color:var(--accent);cursor:pointer;touch-action:none}
+.param-panel .pp-val{font-size:12.5px;font-weight:600;color:var(--text-2);
+  min-width:38px;text-align:right;flex-shrink:0;font-variant-numeric:tabular-nums}
+/* 滑块收起按钮：贴在函数图像右下角，点一下收起/展开全部参数滑块 */
+.slider-toggle{position:absolute;z-index:5;pointer-events:auto;touch-action:none;
+  width:26px;height:26px;padding:0;border-radius:50%;border:1px solid var(--line);
+  background:rgba(255,255,255,.97);color:var(--accent);cursor:pointer;
+  display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 8px rgba(0,0,0,.12);transform:translate(-100%,-100%)}
+.slider-toggle:hover{border-color:var(--accent);background:var(--accent-soft)}
+.slider-toggle svg{width:10px;height:10px;transition:transform .18s ease}
+.slider-toggle.collapsed svg{transform:rotate(-90deg)}
+/* 图像右侧的 y 范围滚动条：上下拖动平移可见的 y 区间 */
+.yrange-bar{position:absolute;z-index:4;pointer-events:auto;touch-action:none;
+  width:10px;border-radius:5px;background:rgba(108,76,241,.10);
+  border:1px solid rgba(108,76,241,.18);cursor:ns-resize;
+  transition:background .15s}
+.yrange-bar:hover{background:rgba(108,76,241,.18)}
+.yrange-bar .yrange-thumb{position:absolute;left:0;right:0;height:28px;
+  border-radius:5px;background:var(--accent);opacity:.75;
+  box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.yrange-bar:hover .yrange-thumb{opacity:1}
+
 
 /* 公式编辑面板（从工具栏弹出） */
 .math-panel{position:absolute;top:calc(100% + 6px);background:var(--panel);
@@ -585,6 +627,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       <button class="icon-btn" id="moreBtn" title="更多">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="12" cy="19" r="1"/></svg>
       </button>
+      <!-- 最右上角：返回主界面（笔记库） -->
+      <button class="icon-btn" id="backHomeBtn" title="返回主界面">
+        <svg viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5"/><polyline points="12 17 12 11"/><polyline points="9.5 13.5 12 11 14.5 13.5"/></svg>
+      </button>
 
     </div>
 
@@ -628,7 +674,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
             <!-- MathLive 桥梁：不可见，只用来驱动数学键盘 -->
             <math-field id="mathInput" virtual-keyboard-mode="manual"
                         math-virtual-keyboard-policy="manual"
-                        inputmode="none" aria-hidden="true"></math-field>
+                        aria-hidden="true"></math-field>
           </div>
           <button id="mathKbdBtn" title="数学键盘" style="display:none">
             <svg viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><line x1="6" y1="10" x2="6" y2="10"/><line x1="10" y1="10" x2="10" y2="10"/><line x1="14" y1="10" x2="14" y2="10"/><line x1="18" y1="10" x2="18" y2="10"/><line x1="8" y1="14" x2="16" y2="14"/></svg>
@@ -1068,6 +1114,11 @@ function serializeObjs(){
       derivOf:el.dataset.derivOf||'',
       xmin:el.dataset.xmin||null,
       xmax:el.dataset.xmax||null,
+      params:el.dataset.params||null,
+      manualWidth:el.dataset.manualWidth||null,
+      ylo:el.dataset.ylo||null,
+      yhi:el.dataset.yhi||null,
+      yoff:el.dataset.yoff||null,
       color:el.dataset.color||null,
       baseScale:parseFloat(el.dataset.baseScale||'1')
     };
@@ -1085,6 +1136,7 @@ function restoreObjs(snapshot){
     if(o.kind==='text'){
       el=createTextObj(o.wx,o.wy,o.text,{fontSize:o.fontSize,color:o.color});
       if(o.width)el.dataset.width=o.width;
+      if(o.manualWidth)el.dataset.manualWidth=o.manualWidth;
       if(o.linkId)el.dataset.linkId=o.linkId;
       if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
       if(o.derivOf)el.dataset.derivOf=o.derivOf;
@@ -1099,12 +1151,42 @@ function restoreObjs(snapshot){
       // 带绑定关系的公式标签/导函数标签要恢复求导按钮
       if(o.linkId||o.derivGroup||o.derivOf)addDerivButton(el);
     }else if(o.kind==='plot'){
-      el=createPlotObj(o.wx,o.wy,o.expr,o.varName||'x');
+      let pParams=null;
+      if(o.params){try{pParams=JSON.parse(o.params);}catch(_){pParams=null;}}
+      el=createPlotObj(o.wx,o.wy,o.expr,o.varName||'x',pParams);
+      // 恢复锁定的 y 范围（createPlotObj 会按当前参数重算一个，这里覆盖回原值）
+      if(o.ylo&&o.yhi){
+        el.dataset.ylo=o.ylo;el.dataset.yhi=o.yhi;
+        const cv0=el.querySelector('canvas');
+        if(cv0){
+          try{
+            // ★ 用元素上的参数（createPlotObj 已补齐），不能用存储里的旧参数：
+            // 旧存档的参数表可能缺项（如 y=ln ax 改成 y=ln ax-b 之后），
+            // 缺项会让每个采样点抛异常，重绘出来是一张空白图。
+            drawPlotToCanvas(cv0,o.expr,o.varName||'x',
+              Math.round(PLOT_W*scale),Math.round(PLOT_H*scale),
+              parseFloat(o.xmin||'-10'),parseFloat(o.xmax||'10'),
+              plotParamsOf(el),{lo:parseFloat(o.ylo),hi:parseFloat(o.yhi)});
+            cv0.style.width='100%';cv0.style.height='100%';
+          }catch(_){}
+        }
+      }
       if(o.width){el.dataset.w=o.width;el.style.width=o.width+'px';}
       if(o.height){el.dataset.h=o.height;el.style.height=o.height+'px';}
-      if(o.linkId)el.dataset.linkId=o.linkId;
+      if(o.linkId){
+        const oldLid=el.dataset.linkId;
+        el.dataset.linkId=o.linkId;
+        // 滑块/收起按钮/滚动条都是按 createPlotObj 时生成的 id 挂的，恢复时要跟着改。
+        // ★ 不能加 pParams 条件：没有参数的图（如 x^3）pParams 是 null，
+        // 条件不成立就不同步，滚动条的 followId 仍是旧 id，会被 syncYRangeBars
+        // 当成孤儿直接删掉 —— 表现为"保存后重开笔记，右侧滚动条不见了"。
+        if(oldLid)document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar').forEach(pn=>{
+          if(pn.dataset.followId===oldLid)pn.dataset.followId=o.linkId;
+        });
+      }
       if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
       if(o.derivOf)el.dataset.derivOf=o.derivOf;
+      if(o.yoff)el.dataset.yoff=o.yoff;
       if(o.xmin)el.dataset.xmin=o.xmin;
       if(o.xmax)el.dataset.xmax=o.xmax;
     }else{
@@ -1349,7 +1431,8 @@ function redrawPlotsCrisp(){
     const H=Math.max(40,Math.round(parseFloat(el.dataset.h||PLOT_H)*scale));
     try{
       drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',W,H,
-        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'));
+        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'),
+        plotParamsOf(el),plotYRangeOf(el));
       cvEl.style.width='100%';cvEl.style.height='100%';
     }catch(_){}
   });
@@ -2282,6 +2365,8 @@ document.getElementById('libNewBtn').onclick=()=>createNote();
 document.getElementById('launchNewBtn').onclick=()=>createNote();
 // 顶栏「返回笔记库」
 document.getElementById('backToLibBtn').onclick=()=>showLibrary();
+// 最右上角的返回主界面箭头：和左侧「笔记库」按钮同一行为
+document.getElementById('backHomeBtn').onclick=()=>showLibrary();
 
 // 标题改动时更新笔记名
 noteTitle.addEventListener('input',()=>{
@@ -2378,6 +2463,23 @@ let pendingInsertPos=null;   // {x,y} 世界坐标，用户点画布选定的插
 function worldToScreen(wx,wy){return{x:wx*scale+offsetX,y:wy*scale+offsetY};}
 function screenToWorld(sx,sy){return{x:(sx-offsetX)/scale,y:(sy-offsetY)/scale};}
 
+// 把对象左上角的世界坐标钳制到"整块对象都在视口内"的范围。
+// wpx/hpx 是对象在屏幕上的像素尺寸；留 8px 边距，并给顶部留 100px（避开顶栏+工具栏）。
+function clampWorldToViewport(wx,wy,wpx,hpx){
+  const wrap=canvasWrap.getBoundingClientRect();
+  const m=8, topSafe=100;
+  const minWX=(m-offsetX)/scale;
+  const maxWX=(wrap.width-m-wpx-offsetX)/scale;
+  const minWY=(topSafe-offsetY)/scale;
+  const maxWY=(wrap.height-m-hpx-offsetY)/scale;
+  let x=wx, y=wy;
+  if(maxWX>=minWX) x=Math.max(minWX,Math.min(wx,maxWX));
+  else x=minWX;   // 视口比图还小：贴左上
+  if(maxWY>=minWY) y=Math.max(minWY,Math.min(wy,maxWY));
+  else y=minWY;
+  return {x:x,y:y};
+}
+
 // 对象右下角定位用的世界坐标
 function placeObj(el,wx,wy){
   const s=worldToScreen(wx,wy);
@@ -2398,7 +2500,9 @@ function syncObjs(){
     const sc=scale*baseScale;
     if(el.classList.contains('text-obj')){
       el.style.fontSize=(parseFloat(el.dataset.fontSize||'18')*sc)+'px';
-      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
+      // 留 0.5px 余量：min-width/max-width + overflow-wrap:anywhere 下，
+      // 亚像素误差（如 85.3333 被存成 85.3）足以把最后一个字挤到下一行。
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc+0.5)+'px';
     }else if(el.classList.contains('img-obj')){
       const img=el.querySelector('img');
       if(img&&el.dataset.w){
@@ -2428,6 +2532,9 @@ function syncObjs(){
       }
     }
   });
+  // 滑块面板跟着图像走（平移/缩放后位置和宽度都要更新）
+  if(typeof syncParamPanels==='function')syncParamPanels();
+  if(typeof syncYRangeBars==='function')syncYRangeBars();
 }
 
 // 选中 / 取消选中
@@ -2571,7 +2678,14 @@ function attachObjBehavior(el,kind){
     del.addEventListener('click',ev=>{
       ev.stopPropagation();
       // 不弹确认：删除有 pushUndo 兜底，误删可撤销
-      pushUndo();el.remove();selectObj(null);
+      pushUndo();
+      if(el.classList.contains('plot-obj')&&typeof removeParamSliders==='function')removeParamSliders(el);
+      if(el.classList.contains('plot-obj')&&el.dataset.linkId){
+        document.querySelectorAll('#objLayer .yrange-bar').forEach(b=>{
+          if(b.dataset.followId===el.dataset.linkId)b.remove();
+        });
+      }
+      el.remove();selectObj(null);
     });
     // 函数图像默认带求导按钮（函数标签的按钮在插入时按需补挂）
     if(kind==='plot')addDerivButton(host);
@@ -2579,7 +2693,8 @@ function attachObjBehavior(el,kind){
   mountHandles(el);
 
   el.addEventListener('pointerdown',ev=>{
-    if(ev.target.classList.contains('obj-handle')||ev.target.classList.contains('obj-del')||ev.target.classList.contains('obj-deriv'))return;
+    if(ev.target.classList.contains('obj-handle')||ev.target.classList.contains('obj-del')
+       ||ev.target.classList.contains('obj-deriv')||ev.target.classList.contains('math-plotbtn'))return;
     // 手势分工：笔（pointerType==='pen'）永远只写字，不拖动对象。
     // 对象层 z=3 盖住画布 z=2，笔落在对象上会被 startDrag 抢走 → 笔画不出来。
     // 这里把事件转交画布，并让画布捕获指针，后续 move/up 才能连续。
@@ -2618,13 +2733,28 @@ function attachObjBehavior(el,kind){
       inner.focus();
       const r=document.createRange();r.selectNodeContents(inner);r.collapse(false);
       const s=window.getSelection();s.removeAllRanges();s.addRange(r);
+      // 安卓 WebView：双击的第二下 pointerdown 若被 preventDefault，
+      // 同步 focus 不会弹输入法。这里再延迟聚焦一次兜底。
+      setTimeout(()=>{
+        try{inner.focus();inner.click();}catch(_){}
+      },0);
     };
     const exitEdit=()=>{
       if(!el.classList.contains('editing'))return;
       el.classList.remove('editing');
       inner.setAttribute('contenteditable','false');
-      const wpx=el.getBoundingClientRect().width;
-      el.dataset.width=(wpx/scale).toFixed(1);
+      // ★ 只有「手动拉过宽度」的文字才锁宽度。
+      // 以前无条件把当前宽度写进 dataset.width，而 toFixed(1) 会把 85.3333 截成 85.3，
+      // 少掉的 0.03px 配合 overflow-wrap:anywhere 正好把最后一个字挤到下一行
+      // —— 这就是「编辑一次文字就换行」的根因。
+      if(el.dataset.manualWidth==='1'){
+        const wpx=el.getBoundingClientRect().width;
+        // 向上取整再留 0.5px 余量，避免亚像素误差导致折行
+        el.dataset.width=(Math.ceil(wpx/scale*10)/10+0.5).toFixed(1);
+      }else{
+        delete el.dataset.width;
+        el.style.width='';
+      }
       // 若这是函数文字标签（带 linkId），退出编辑后让关联图像跟着重绘
       if(el.dataset.linkId)syncLinkedPlots(el);
     };
@@ -2690,14 +2820,34 @@ function addDerivButton(host){
   btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
   btn.addEventListener('click',ev=>{ev.stopPropagation();deriveFromEl(host);});
 }
+// 取等式的「函数一侧」。
+// 以前固定取等号右边，于是 "ax-1000=y" 会被解析成 y（右边只有一个字母），
+// 既没有自变量也没有参数，滑块自然不出现。现在按内容判断：
+//   一侧是单个字母（y=... / ...=y）→ 取另一侧
+//   否则优先取含 x 的一侧，都不含 x 则取右边
+function funcSideOf(expr){
+  const s=String(expr||'');
+  if(!s.includes('='))return s;
+  const parts=s.split('=');
+  if(parts.length!==2)return s;
+  const L=(parts[0]||'').trim(), R=(parts[1]||'').trim();
+  const isSingleOne=v=>/^[a-zA-Z_]$/.test(v);
+  if(isSingleOne(R)&&!isSingleOne(L))return L;
+  if(isSingleOne(L)&&!isSingleOne(R))return R;
+  const hasX=v=>/(^|[^a-zA-Z_])x([^a-zA-Z_]|$)/.test(v);
+  if(hasX(L)&&!hasX(R))return L;
+  return R;
+}
+
 // 把 "y = x^2" / "x^2" 这类文本拆成 {parsed, varName}
 function parseFuncText(text){
   const expr=latexToExpr(String(text||''));
-  const parsed=expr.includes('=')?(expr.split('=')[1]||''):expr;
+  const parsed=funcSideOf(expr);
   if(!parsed.trim())return null;
   const vars=findVars(parsed);
-  if(vars.length!==1)return null;
-  return {parsed,varName:vars[0]};
+  // 与画图按钮保持一致：自变量恒为 x，其余字母是参数
+  if(vars.length===0)return null;
+  return {parsed,varName:'x'};
 }
 function deriveFromEl(host){
   // 标签：文本在 .txt-inner；图像：表达式在 dataset.expr
@@ -2743,20 +2893,95 @@ function deriveFromEl(host){
   const anchorPlot=host.classList.contains('plot-obj')?host:hostPlot;
   if(anchorPlot){ax=parseFloat(anchorPlot.dataset.wx);ay=parseFloat(anchorPlot.dataset.wy)+PLOT_H+60;}
   else{ax=parseFloat(host.dataset.wx);ay=parseFloat(host.dataset.wy)+90;}
+  // 导函数图也要整块落在可视区内：原图靠近底部时，直接往下排会掉出屏幕，
+  // 连它自己的参数滑块和收起按钮都看不见（实测 y 到 979，画布底边才 795）。
+  // 掉出屏幕就改放到原图右侧；右侧也放不下再钳制回视口内。
+  {
+    const vp=(function(){const c=clampWorldToViewport(ax,ay,PLOT_W,PLOT_H);return c;})();
+    if(vp.y!==ay||vp.x!==ax){
+      const rightX=(anchorPlot?parseFloat(anchorPlot.dataset.wx):ax)+PLOT_W+40;
+      const rightY=(anchorPlot?parseFloat(anchorPlot.dataset.wy):ay);
+      const rp=clampWorldToViewport(rightX,rightY,PLOT_W,PLOT_H);
+      // 右侧确实能放下（没被钳回原位）才用右侧，否则用钳制后的位置
+      if(Math.abs(rp.x-rightX)<1&&Math.abs(rp.y-rightY)<1){ax=rightX;ay=rightY;}
+      else{ax=vp.x;ay=vp.y;}
+    }
+  }
   pushUndo();
-  const dLabel=createMathObj(ax,ay,"y' = "+beautifyExpr(dStr),{color:'#6C4CF1'});
-  const dPlot=createPlotObj(ax,ay+36,dStr,v);
+  // 参数（滑块值）挂在图像对象上，不在公式标签上。
+  // 从标签点求导时 host 是标签，plotParamsOf(host) 恒为 null，
+  // createPlotObj 收到的参数是空 → 采样时 a 是 undefined → 导函数图像整张空白。
+  // 所以先在有参数的那一侧取（标签优先，其次配对图像）。
+  const paramHost=plotParamsOf(host)?host:(hostPlot||null);
+  const srcParams=paramHost?plotParamsOf(paramHost):null;
+  const dLabel=createMathObj(ax,ay,derivLatex(dStr),{color:'#6C4CF1'});
+  const dPlot=createPlotObj(ax,ay+36,dStr,v,srcParams||null);
   if(!dPlot){dLabel.remove();toast('导函数无法画图');return;}
   dPlot.dataset.xmin=String(xmin);dPlot.dataset.xmax=String(xmax);
-  drawPlotToCanvas(dPlot.querySelector('canvas'),dStr,v,
-    Math.round(PLOT_W*scale),Math.round(PLOT_H*scale),xmin,xmax);
+  // 用源图的 x 范围重画一次（createPlotObj 内部固定按 -10..10 画），
+  // 再按这次的数据锁 y 范围，保证导函数曲线不被归一化。
+  const dRes=drawPlotToCanvas(dPlot.querySelector('canvas'),dStr,v,
+    Math.round(PLOT_W*scale),Math.round(PLOT_H*scale),xmin,xmax,
+    srcParams||null,null);
+  if(srcParams&&Object.keys(srcParams).length&&dRes&&isFinite(dRes.ymin)&&isFinite(dRes.ymax)){
+    dPlot.dataset.ylo=String(+dRes.ymin.toFixed(4));
+    dPlot.dataset.yhi=String(+dRes.ymax.toFixed(4));
+  }
   dLabel.dataset.derivOf=group;
   dPlot.dataset.derivOf=group;
+  // 导函数也要跟着源函数的滑块走：继承参数值 + 记住源头 linkId
+  const srcLink=host.dataset.srcLink||host.dataset.linkId||'';
+  if(srcLink)dPlot.dataset.srcLink=srcLink;
+  if(srcParams&&Object.keys(srcParams).length){
+    dPlot.dataset.params=JSON.stringify(srcParams);
+  }
   host.dataset.derivExpr=dStr;
   addDerivButton(dLabel);addDerivButton(dPlot);   // 导函数还能再求导（二阶）
   selectObj(null);
   toast('已插入导函数 y′ = '+beautifyExpr(dStr));
 }
+// 源函数的滑块变了：把新参数同步给同一源头的所有导函数图像并重绘。
+// 导函数不复用源图的 dataset.params，不主动同步的话拖滑块时导函数曲线会断（a 变成 undefined）。
+function syncDerivParams(srcLink,params){
+  if(!srcLink)return;
+  document.querySelectorAll('.plot-obj[data-src-link="'+srcLink+'"]').forEach(dp=>{
+    dp.dataset.params=JSON.stringify(params||{});
+    const cvEl=dp.querySelector('canvas');
+    if(!cvEl||!dp.dataset.expr)return;
+    try{
+      const W=Math.round(parseFloat(dp.dataset.w||PLOT_W)*scale);
+      const H=Math.round(parseFloat(dp.dataset.h||PLOT_H)*scale);
+      const res=drawPlotToCanvas(cvEl,dp.dataset.expr,dp.dataset.varName||'x',W,H,
+        parseFloat(dp.dataset.xmin||'-10'),parseFloat(dp.dataset.xmax||'10'),
+        params,plotYRangeOf(dp));
+      cvEl.style.width='100%';cvEl.style.height='100%';
+      if(!plotYRangeOf(dp)&&res&&isFinite(res.ymin)&&isFinite(res.ymax)){
+        dp.dataset.ylo=String(+res.ymin.toFixed(4));
+        dp.dataset.yhi=String(+res.ymax.toFixed(4));
+      }
+    }catch(_){}
+  });
+}
+
+// 导函数标签要交给 MathLive 渲染，所以必须先转成 LaTeX。
+// 直接把 math.js 的字符串（"3 * a * x ^ 2"）塞进 math-field 是不行的：
+// 里面的 y' 和 = 会被当成普通文本，用正文字体排版，看着不是数学字体。
+// math.js 自带 toTex()，但 log 在 math.js 里是自然对数，LaTeX 里要写 \ln。
+function derivLatex(dStr){
+  let tex;
+  try{
+    tex=math.parse(dStr).toTex({parenthesis:'auto',implicit:'hide'});
+  }catch(e){
+    // 兜底：转不了就原样返回，至少不比以前更差
+    return "y' = "+beautifyExpr(dStr);
+  }
+  // math.js 的 \mathrm{b} / \mathrm{log} 之类去掉，恢复成普通数学斜体
+  tex=String(tex).replace(/\\mathrm\{([^{}]*)\}/g,'$1');
+  // log 是自然对数 → \ln；log10 同理
+  tex=tex.replace(/\\log\b/g,'\\ln');
+  return "y'="+tex;
+}
+
 // 仅用于导函数标签的显示美化：2*x → 2x、3*sin(x) → 3sin(x)。
 // dataset.expr 仍保留可解析的 "2 * x"（画图要 math.compile，不能省乘号）。
 function beautifyExpr(s){
@@ -2773,7 +2998,9 @@ function isFiniteExpr(s){
   const names=s.match(/[a-zA-Z_][a-zA-Z0-9_]*/g)||[];
   const ALLOWED=new Set(['e','E','x','y','z','t','sin','cos','tan','asin','acos','atan',
     'sinh','cosh','tanh','exp','log','log2','log10','sqrt','abs','pow','pi']);
-  return names.every(n=>ALLOWED.has(n));
+  // 单字母一律放行：a、b、c 这类是用户自定义参数（如 a*x^2 求导得 3*a*x^2）。
+  // 之前白名单里没有参数名，带参数的函数一求导就被误判成"该函数无法求导"。
+  return names.every(n=>ALLOWED.has(n)||/^[a-zA-Z]$/.test(n));
 }
 // 原函数更新后，同组的导函数标签和图像跟着重新求导、重绘。
 // depth 用于防止链式更新成环（正常最多几阶）。
@@ -2788,7 +3015,7 @@ function updateDerivGroup(srcEl,srcParsed,srcVar,depth){
   let dStr;
   try{dStr=math.simplify(math.derivative(srcParsed,srcVar)).toString();}catch(e){return;}
   if(dLabel){
-    const txt="y' = "+beautifyExpr(dStr);
+    const txt=derivLatex(dStr);
     if(dLabel._mathField)dLabel._mathField.value=txt;
     else{const inner=dLabel.querySelector('.txt-inner');if(inner)inner.textContent=txt;}
   }
@@ -2797,7 +3024,8 @@ function updateDerivGroup(srcEl,srcParsed,srcVar,depth){
     drawPlotToCanvas(dPlot.querySelector('canvas'),dStr,srcVar,
       Math.round(parseFloat(dPlot.dataset.w||PLOT_W)*scale),
       Math.round(parseFloat(dPlot.dataset.h||PLOT_H)*scale),
-      parseFloat(dPlot.dataset.xmin||'-10'),parseFloat(dPlot.dataset.xmax||'10'));
+      parseFloat(dPlot.dataset.xmin||'-10'),parseFloat(dPlot.dataset.xmax||'10'),
+      plotParamsOf(dPlot),plotYRangeOf(dPlot));
   }
   srcEl.dataset.derivExpr=dStr;
   // 高阶导链式更新：一阶导变了，它的二阶导也得跟着变（x^2→x^3 时 2 要变成 6x）
@@ -2817,7 +3045,13 @@ function startDrag(ev,el){
   };
   // 捕获指针：手指滑出对象范围后仍能持续收到 move 事件（平板必须）
   try{el.setPointerCapture(ev.pointerId);}catch(_){}
-  ev.preventDefault();
+  // ★ 文字/公式对象要能被双击编辑：preventDefault 会让安卓 WebView
+  // 认为用户手势已被消费，随后 focus() 也弹不出输入法（这就是
+  // "双击已插入文字也弹不出输入法"的根因）。拖动靠 touch-action:none
+  // 和指针捕获完成，不需要 preventDefault。
+  if(!el.classList.contains('text-obj')&&!el.classList.contains('math-obj')){
+    ev.preventDefault();
+  }
   ev.stopPropagation();
   if(el.classList.contains('img-obj')){
     raiseImgLayer(true);
@@ -2848,6 +3082,9 @@ function onDragMove(ev){
     dragInkGroup.dy=dy;
     redraw();
   }
+  // 参数滑块和右侧 y 范围滚动条都跟着图像一起走（否则拖图时它们留在原地）
+  syncParamPanels();
+  if(typeof syncYRangeBars==='function')syncYRangeBars();
 }
 function onDragEnd(ev){
   if(!dragState)return;
@@ -2916,6 +3153,7 @@ document.addEventListener('pointermove',ev=>{
     // 统一按「世界坐标」存，样式再换算成屏幕像素（和 syncObjs 一致）
     const worldW=nw/scale;
     el.dataset.fontSize=nf.toFixed(2);
+    el.dataset.manualWidth='1';   // 手动拉过：之后可以锁宽度
     el.dataset.width=worldW.toFixed(1);
     el.style.fontSize=(nf*scale)+'px';
     el.style.width=(worldW*scale)+'px';
@@ -3022,12 +3260,17 @@ document.addEventListener('pointermove',ev=>{
     el.style.left=(newLeft-layerRect.left)+'px';
     el.style.top=(newTop-layerRect.top)+'px';
 
+    // 滑块和 y 范围滚动条跟着图像的尺寸和位置一起变
+    syncParamPanels();
+    if(typeof syncYRangeBars==='function')syncYRangeBars();
+
     // 实时重绘（按新尺寸）
     const cvEl=el.querySelector('canvas');
     if(cvEl&&el.dataset.expr){
       drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',
         Math.round(nw),Math.round(nh),
-        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'));
+        parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'),
+        plotParamsOf(el),plotYRangeOf(el));
     }
   }
 });
@@ -3083,12 +3326,13 @@ imageFile.onchange=()=>{
   if(!f)return;
   const reader=new FileReader();
   reader.onload=()=>{
-    // 放在当前视口中心对应的世界坐标
+    // 图片只从工具栏「插入图片」进来，放在视口中心。
+    // 公式对象上的按钮已经改成画函数图像，不再有"锚点"这条路径。
     const r=canvasWrap.getBoundingClientRect();
-    const centerScreen={x:r.width/2,y:r.height/2};
-    const w=screenToWorld(centerScreen.x,centerScreen.y);
+    const w=screenToWorld(r.width/2,r.height/2);
+    const wx=w.x-150, wy=w.y-100;
     pushUndo();
-    const el=createImageObj(w.x-150,w.y-100,reader.result,1);
+    const el=createImageObj(wx,wy,reader.result,1);
     // 插入后不进入调节态：默认单指滑动是移动画板，双击图片才拖动/缩放
     selectObj(null);
     raiseImgLayer(false);
@@ -3130,6 +3374,7 @@ if(window.mathVirtualKeyboard){
       ['4','5','6','+','-','\\frac{#@}{#?}','='],
       ['1','2','3','^{#0}','_{#0}','\\sqrt{#0}','\\pi'],
       ['0','.','x','y','\\sin','\\cos','\\tan'],
+      ['a','b','c','d','k','m','n','t'],
       ['\\ln','\\log','\\alpha','\\beta','\\theta','\\infty','\\ge'],
       ['\\le','\\ne','\\pm','\\sum','\\int','\\lim_{#?\\to#?}','\\to'],
     ]},
@@ -3145,6 +3390,12 @@ if(window.mathVirtualKeyboard){
       ['\\lambda','\\mu','\\nu','\\xi','\\pi'],
       ['\\rho','\\sigma','\\tau','\\phi','\\chi'],
       ['\\psi','\\omega','\\Omega','\\Sigma','\\Delta'],
+    ]},
+    {label:'字母',rows:[
+      ['a','b','c','d','e','f','g'],
+      ['h','i','j','k','l','m','n'],
+      ['o','p','q','r','s','t','u'],
+      ['v','w','x','y','z','[backspace]'],
     ]},
   ];
   mathVirtualKeyboard.container=document.body;
@@ -3186,12 +3437,20 @@ if(window.mathVirtualKeyboard){
 const mathInput=document.getElementById('mathInput');
 const mathResultEl=document.getElementById('mathResult');
 
-// 禁止系统输入法自动弹出：只用手动点的数学键盘
-mathInput.setAttribute('inputmode','none');
-// MathLive 可能内部重设，聚焦时再压一次
-mathInput.addEventListener('focus',()=>{
-  mathInput.setAttribute('inputmode','none');
-});
+// 系统输入法 vs 自绘数学键盘要能共存：
+//   数学键盘显示时 → inputmode=none（避免两套键盘同时抢输入）
+//   数学键盘收起时 → 移除 inputmode（让安卓系统输入法正常弹出）
+// 以前无条件写死 inputmode=none 并在 focus 时重复设置，结果平板上
+// 点公式输入框根本弹不出输入法，连字母都打不进去。
+function syncMathInputIme(){
+  const mf=mathFieldEl();
+  if(!mf)return;
+  let vis=false;
+  try{vis=!!(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible);}catch(_){}
+  if(vis)mf.setAttribute('inputmode','none');
+  else mf.removeAttribute('inputmode');
+}
+mathInput.addEventListener('focus',syncMathInputIme);
 // 拦截软键盘触发（部分安卓 WebView 会忽略 inputmode 而依赖 beforeinput）
 mathInput.addEventListener('beforeinput',e=>{
   // 允许 MathLive 自己处理，但不让系统键盘参与
@@ -3207,6 +3466,9 @@ const GLUED_FUNCS=['sin','cos','tan','asin','acos','atan','sqrt','abs','log10','
   'exp','max','min','pow','round','floor','ceil','nthRoot','sign','cbrt','ln'];
 function splitGluedName(tok){
   if(KNOWN_NAMES.has(tok))return tok;
+  // ln 是 log 的别名，必须先于下面的"纯字母串拆乘法"处理，
+  // 否则 'ln' 会走到 /^[a-zA-Z]{2,}$/ 被拆成 'l*n'。
+  if(tok==='ln')return 'log';
   // 前缀是函数名，后面还粘着字母/数字
   for(const f of GLUED_FUNCS){
     if(tok.length>f.length&&tok.startsWith(f)){
@@ -3380,7 +3642,19 @@ function drawFunctionPlot(expr,varName,canvasEl){
 }
 
 // 核心绘图：支持任意尺寸和坐标范围，返回实际使用的 y 范围
-function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax){
+// 读取某个图像对象的参数表（滑块值），形如 {a:1, b:2}
+function plotParamsOf(el){
+  try{return JSON.parse(el.dataset.params||'null')||null;}catch(_){return null;}
+}
+// 读取图像锁定的 y 范围。有滑块时必须锁定，否则每次重算都会把曲线
+// 归一化成同一形状，拖动滑块"看起来毫无反应"。
+function plotYRangeOf(el){
+  const lo=parseFloat(el.dataset.ylo), hi=parseFloat(el.dataset.yhi);
+  if(isFinite(lo)&&isFinite(hi)&&hi>lo)return {lo:lo,hi:hi};
+  return null;
+}
+
+function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax,params,yRange){
   W=Math.round(W||PLOT_W);H=Math.round(H||PLOT_H);
   const c2=canvasEl.getContext('2d');
   const dpr=window.devicePixelRatio||1;
@@ -3392,7 +3666,30 @@ function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax){
   c2.fillStyle='#FFFFFF';c2.fillRect(0,0,W,H);
 
   const f=math.compile(expr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
-  const ev=xv=>{try{const v=f.evaluate({x:xv});return typeof v==='number'?v:NaN;}catch(e){return NaN;}};
+  // 参数（滑块值）并入求值作用域：表达式里的 a、b 就是从这里来的。
+  // ★ 所有调用方（画图按钮、拖滑块、恢复笔记、导函数、刻度设置）都走这里，
+  // 所以参数补齐必须放在这一层：表达式里出现但作用域里没有的字母补 1。
+  // 缺一个参数时 math.js 直接抛异常，采样点全变 NaN，整张图空白 ——
+  // 用户看到的就是"没有线"（例如 y=ln ax 改成 y=ln ax-b 后 b 没值）。
+  const pScope=Object.assign({},params||{});
+  try{
+    findVars(expr).forEach(n=>{
+      if(n===varName)return;
+      if(typeof pScope[n]!=='number'||!isFinite(pScope[n]))pScope[n]=1;
+    });
+  }catch(_){}
+  const ev=xv=>{
+    try{
+      const sc=Object.assign({},pScope,{x:xv});
+      const v=f.evaluate(sc);
+      if(typeof v==='number')return v;
+      // log/sqrt 在负区间返回复数：虚部可忽略时取实部，否则视为无定义
+      if(v&&typeof v==='object'&&'re' in v){
+        return Math.abs(v.im||0)<1e-9?v.re:NaN;
+      }
+      return NaN;
+    }catch(e){return NaN;}
+  };
 
   // 采样 + 自适应 y 范围
   const samples=[];const N=Math.max(W*2,400);
@@ -3406,7 +3703,13 @@ function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax){
   if(!isFinite(ymin)||!isFinite(ymax)||ymin===ymax){ymin=-5;ymax=5;}
   const span0=ymax-ymin;
   const yminPad=ymin-span0*0.12, ymaxPad=ymax+span0*0.12;
-  const yLo=yminPad, yHi=ymaxPad;
+  // 锁定 y 范围：带参数（滑块）时，如果外部给了 yRange 就用它。
+  // 否则每次改参数都重算 y 范围 → 曲线被归一化成同一形状，
+  // 滑块拖半天"看起来没反应"（a*x^2 的 a=1 和 a=3 长得一模一样）。
+  let yLo=yminPad, yHi=ymaxPad;
+  if(yRange&&isFinite(yRange.lo)&&isFinite(yRange.hi)&&yRange.hi>yRange.lo){
+    yLo=yRange.lo; yHi=yRange.hi;
+  }
 
   const toPx=x=>(x-xmin)/(xmax-xmin)*W;
   const toPy=y=>H-(y-yLo)/(yHi-yLo)*H;
@@ -3471,7 +3774,7 @@ function drawPlotToCanvas(canvasEl,expr,varName,W,H,xmin,xmax){
   }
   c2.stroke();
 
-  return {ymin:yLo,ymax:yHi};
+  return {ymin:yLo,ymax:yHi,widened:!!(yRange&&isFinite(yRange.lo))};
 }
 function chooseStep(span,pixels){
   const raw=span/pixels;
@@ -3666,6 +3969,7 @@ function ensureKbdCloseBtn(){
     try{mathVirtualKeyboard.hide();}catch(_){}
     const b=document.getElementById('mathKbdBtn');
     if(b)b.classList.remove('active');
+    syncMathInputIme();
   };
 
   // 键盘收起时清理按钮
@@ -3790,10 +4094,16 @@ document.getElementById('mathPlotBtn').onclick=()=>{
   mathResultEl.innerHTML='';
   const expr=getMathExpr();
   if(!expr||!expr.trim()){showMathErr('请先输入函数，例如 x^2');return;}
-  const parsed=expr.includes('=')?expr.split('=')[1]||'':expr;
+  const parsed=funcSideOf(expr);
   const vars=findVars(parsed);
-  if(vars.length===0){showMathErr('没有找到变量 x，无法画图');return;}
-  if(vars.length>1){showMathErr('只能画单变量的函数（当前有 '+vars.join('、')+'）');return;}
+  // 自变量永远是 x：表达式里没有 x 时画出来是水平线（这是合法的）。
+  // 其余字母一律当参数，各配一条滑块 —— 这样 y=ln a 会得到 a 的滑块，
+  // 而不是把 a 当成自变量、结果一条滑块都没有。
+  const varName='x';
+  const paramNames=vars.filter(v=>v!=='x');
+  if(paramNames.length>3){showMathErr('参数太多（最多 3 个）：'+paramNames.join('、'));return;}
+  const initParams={};
+  paramNames.forEach(k=>{initParams[k]=1;});
 
   let w;
   if(pendingInsertPos){
@@ -3803,17 +4113,22 @@ document.getElementById('mathPlotBtn').onclick=()=>{
     const wr=wrap.getBoundingClientRect();
     w=screenToWorld(wr.width/2-160,wr.height/2-100);
   }
+  // ★ 视口钳制：保证整张图（PLOT_W×PLOT_H）落在可见范围内。
+  // 之前点画布太靠下/太靠右时，图会被推到屏幕外，表现为"点了画图却看不见"。
+  w=clampWorldToViewport(w.x,w.y,PLOT_W,PLOT_H);
 
   const raw=currentInputText().trim();   // 原文，resetInputPanel 前取好
   pushUndo();
-  const plot=createPlotObj(w.x,w.y,parsed,vars[0]);
+  const plot=createPlotObj(w.x,w.y,parsed,varName,paramNames.length?initParams:null);
   if(!plot){showMathErr('画图失败，请检查函数表达式');return;}
   // 原函数以文字形式放在图像上方（同一个撤销点，一次撤销一起消失）
   // 用 linkId 把两者绑定：双击标签改表达式，退出编辑后图像跟着重绘
   // 函数标签用 MathLive 渲染成数学字体（斜体 x、上标等），和公式对象同一套
   const label=raw.includes('=')?raw:('y = '+raw);
   const labelEl=createMathObj(w.x,w.y-40,label,{color:inputColor});
-  const linkId='lnk'+Date.now().toString(36);
+  // 注意：createPlotObj 内部已经生成了 linkId（滑块靠它找图像），这里必须复用，
+  // 否则滑块会跟随一个不存在的 id，被 syncParamPanels 判成孤儿直接删掉。
+  const linkId=plot.dataset.linkId||('lnk'+Date.now().toString(36));
   plot.dataset.linkId=linkId;
   labelEl.dataset.linkId=linkId;
   addDerivButton(labelEl);   // 函数标签也要能点 f′ 求导（之前只有 restoreObjs 补挂，直接插入时漏了）
@@ -3908,6 +4223,7 @@ function setInputType(t,manual){
     // 自动识别不换，否则打字打到一半输入框会跳走。
     if(manual&&wrap&&mf&&ta){
       mf.value=ta.value||'';          // 已有内容带过去
+      setTimeout(syncMathInputIme,0); // 系统输入法可用（数学键盘此刻没显示）
       wrap.classList.add('show-math');
       mf.style.setProperty('--caret-color','var(--accent)');
       setTimeout(()=>{try{mf.focus();}catch(_){}},30);
@@ -4046,11 +4362,15 @@ document.getElementById('mathKbdBtn').onclick=e=>{
       wrap.classList.add('show-math');
     }
     if(mf){
+      // 先 blur 再改属性：已经弹出的系统输入法只改 inputmode 是收不掉的，
+      // 先失焦让 IME 收起，再设 none，之后 focus 就不会再弹系统键盘。
+      try{mf.blur();}catch(_){}
       mf.setAttribute('inputmode','none');
-      try{mf.focus();}catch(_){}
+      setTimeout(()=>{try{mf.focus();}catch(_){}},0);
     }
     mathVirtualKeyboard.show();
     btn.classList.add('active');
+    syncMathInputIme();
   }catch(err){console.warn(err);}
 };
 // 键盘可见状态变化时同步按钮高亮
@@ -4059,6 +4379,7 @@ if(window.mathVirtualKeyboard){
     mathVirtualKeyboard.addEventListener('visibilitychange',()=>{
       const b=document.getElementById('mathKbdBtn');
       if(b)b.classList.toggle('active',mathVirtualKeyboard.visible);
+      syncMathInputIme();
       if(mathVirtualKeyboard.visible)ensureKbdCloseBtn();
       // 键盘占屏幕底部一大块：显示后要把面板推到它上方，收起后还原。
       setTimeout(fitPanelAboveKeyboard,60);
@@ -4075,6 +4396,7 @@ if(window.mathVirtualKeyboard){
     if(vis)ensureKbdCloseBtn();
     if(vis!==__kbdWasVisible){
       __kbdWasVisible=vis;
+      syncMathInputIme();
       fitPanelAboveKeyboard();
       // 键盘有动画，落位后再量一次
       if(vis)setTimeout(fitPanelAboveKeyboard,300);
@@ -4157,7 +4479,8 @@ function createMathObj(wx,wy,latex,opts){
   // 只设 virtual-keyboard-mode 的话策略仍是 auto：输入框一聚焦键盘就自己弹回来。
   mf.setAttribute('math-virtual-keyboard-policy','manual');
   try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
-  mf.setAttribute('inputmode','none');
+  // 不设 inputmode=none：那是"禁止系统输入法"的开关，会让平板上双击
+  // 编辑公式时完全打不出字。自绘数学键盘只在它自己显示时临时禁用输入法。
   // 强制去掉 MathLive 自带的灰色边框（用行内样式，优先级最高）
   mf.style.setProperty('border','none','important');
   mf.style.setProperty('outline','none','important');
@@ -4168,13 +4491,58 @@ function createMathObj(wx,wy,latex,opts){
   el.appendChild(mf);
   objLayer.appendChild(el);
   attachObjBehavior(el,'math');
+
+  // 编辑态右上角的按钮：按这个公式画函数图像，放在公式正下方。
+  // （以前这里打开的是手机相册选图片，理解错了需求：要的是函数图像本身。）
+  const mathPlotBtn=document.createElement('button');
+  mathPlotBtn.className='math-plotbtn';
+  mathPlotBtn.type='button';
+  mathPlotBtn.title='插入这个公式的函数图像';
+  mathPlotBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M4 4v16h16"/>'+
+    '<polyline points="6 16 10 8 14 15 20 5"/></svg>插入函数图像';
+  el.appendChild(mathPlotBtn);
+  // ★ 真实设备上的坑（实测事件序列）：
+  //   pointerdown → mousedown → 公式被选中 → math-field blur → exitEdit()
+  //   → 移除 .editing → 按钮 display:none → pointerup/click 永远收不到。
+  // 所以：pointerdown 上拦住冒泡并阻止默认（避免焦点转移），
+  // 记下 el._plotPress 让 blur 处理不退出编辑；真正的绘制放到 pointerup。
+  // 直接在最可靠的 pointerdown 上执行，不依赖 pointerup：
+  // 按钮定位在公式框外、且编辑态一退出就 display:none，
+  // 任何一次焦点/布局变化都可能让抬起事件落空。按下即画，最稳。
+  mathPlotBtn.addEventListener('pointerdown',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    el._plotPress=true;
+    try{plotFromMathObj(el);}finally{
+      setTimeout(()=>{el._plotPress=false;},0);
+    }
+  });
+  // 鼠标设备上 pointerdown 之后还会有 click，吞掉避免重复触发
+  mathPlotBtn.addEventListener('pointerup',ev=>{ev.stopPropagation();ev.preventDefault();});
+  mathPlotBtn.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault();});
+
   // 双击编辑：只进入编辑态，不自动弹键盘（用户要求"点键盘按钮才弹"）。
   // manual 模式下聚焦不会自动弹，所以键盘收得住；需要符号时用户自己点键盘按钮。
   const enterEdit=()=>{
     if(el.classList.contains('editing'))return;
     el.classList.add('editing');
     mf.removeAttribute('read-only');
+    // 自绘数学键盘开着时保持 inputmode=none（不然两套键盘一起弹）；
+    // 键盘没开时才解除，让安卓系统输入法正常弹出。
+    let kbVis=false;
+    try{kbVis=!!(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible);}catch(_){}
+    if(kbVis)mf.setAttribute('inputmode','none');
+    else mf.removeAttribute('inputmode');
+    try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
     mf.focus();
+    // 再补一次：某些 WebView 在 pointerup 里同步 focus 不弹键盘，
+    // 放到下一轮事件循环里调用才生效。
+    setTimeout(()=>{
+      let v=false;
+      try{v=!!(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible);}catch(_){}
+      if(!v)mf.removeAttribute('inputmode');
+      try{mf.focus();}catch(_){}
+    },0);
   };
   el.addEventListener('dblclick',ev=>{ev.stopPropagation();enterEdit();});
   // 平板：系统不一定把触摸双击派发成 dblclick（文字对象早就有这套兜底，
@@ -4184,7 +4552,8 @@ function createMathObj(wx,wy,latex,opts){
     if(ev.pointerType!=='touch'){mDown=null;return;}
     if(el.classList.contains('editing'))return;
     // 手柄/删除/求导按钮不算
-    if(ev.target.closest&&(ev.target.closest('.obj-handle')||ev.target.closest('.obj-del')||ev.target.closest('.obj-deriv')))return;
+    if(ev.target.closest&&(ev.target.closest('.obj-handle')||ev.target.closest('.obj-del')
+       ||ev.target.closest('.obj-deriv')||ev.target.closest('.math-plotbtn')))return;
     mDown={x:ev.clientX,y:ev.clientY,t:performance.now()};
   },true);
   el.addEventListener('pointerup',ev=>{
@@ -4221,6 +4590,12 @@ function createMathObj(wx,wy,latex,opts){
   //   ① 编辑态被取消 ② read-only 被设回去 ③ 键盘被 hide()，按键根本输不进去。
   // 所以键盘可见期间失焦 = 用户在用键盘，把焦点还回去、不要退出编辑。
   const onMfBlur=()=>{
+    // 正在按「插入函数图像」按钮：这次失焦是点按钮带出来的，不能退出编辑
+    // （退出会把按钮 display:none，pointerup/click 就收不到了）。
+    if(el._plotPress){
+      setTimeout(()=>{try{mf.focus();}catch(_){}},0);
+      return;
+    }
     if(window.mathVirtualKeyboard&&mathVirtualKeyboard.visible){
       setTimeout(()=>{try{mf.focus();}catch(_){}},0);
       return;
@@ -4251,6 +4626,52 @@ function createMathObj(wx,wy,latex,opts){
   return el;
 }
 
+// 公式对象上的「插入函数图像」：按公式内容画一张图放在它正下方。
+// 已经绑定过图像时只重画（避免重复点击堆出好几张一样的图）。
+function plotFromMathObj(srcEl){
+  const latex=srcEl._mathField?srcEl._mathField.value:'';
+  const parsed=funcSideOf(latexToExpr(latex||''));
+  if(!parsed||!parsed.trim()){toast('公式是空的，先输入一个函数');return;}
+  const vars=findVars(parsed);
+  if(!vars.length){toast('无法识别成函数');return;}
+  // 与画图按钮一致：自变量恒为 x，其余字母是参数（各配一条滑块）
+  const paramNames=vars.filter(v=>v!=='x');
+  if(paramNames.length>3){toast('参数太多（最多 3 个）：'+paramNames.join('、'));return;}
+  const linkId=srcEl.dataset.linkId||('lnk'+Date.now().toString(36)+Math.random().toString(36).slice(2,5));
+  const existing=document.querySelector('.plot-obj[data-link-id="'+linkId+'"]');
+  if(existing){
+    srcEl.dataset.linkId=linkId;
+    syncLinkedPlots(srcEl);
+    toast('函数图像已更新');
+    return;
+  }
+  // 位置：公式正下方。公式框高度是屏幕像素，除以 scale 换成世界坐标。
+  const wx=parseFloat(srcEl.dataset.wx)||0;
+  const wy=(parseFloat(srcEl.dataset.wy)||0)
+    +(srcEl.getBoundingClientRect().height/(scale||1))+16;
+  const pos=clampWorldToViewport(wx,wy,PLOT_W,PLOT_H);
+  const initParams={};
+  paramNames.forEach(k=>{initParams[k]=1;});
+  pushUndo();
+  const plot=createPlotObj(pos.x,pos.y,parsed,'x',paramNames.length?initParams:null);
+  if(!plot){toast('画图失败，请检查公式');return;}
+  // 复用公式的 linkId 把两者绑起来：之后改公式，图像跟着重绘。
+  // createPlotObj 自己生成过一个 id 并据此挂了滑块，改 id 时要一并改滑块，
+  // 否则 syncParamPanels 找不到对应图像，会把滑块当孤儿删掉。
+  const oldLid=plot.dataset.linkId;
+  plot.dataset.linkId=linkId;
+  if(oldLid&&oldLid!==linkId){
+    document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar').forEach(pn=>{
+      if(pn.dataset.followId===oldLid)pn.dataset.followId=linkId;
+    });
+  }
+  srcEl.dataset.linkId=linkId;
+  // 公式标签也挂上求导按钮（与画图按钮生成的标签保持一致）
+  if(!srcEl.querySelector('.obj-deriv'))addDerivButton(srcEl);
+  selectObj(null);
+  toast('已插入函数图像');
+}
+
 // 找出与该对象（公式或函数文字标签）关联的图像对象并重绘
 function syncLinkedPlots(srcEl){
   const targetId=srcEl.dataset.linkId;
@@ -4264,19 +4685,42 @@ function syncLinkedPlots(srcEl){
     else{const inner=srcEl.querySelector('.txt-inner');srcText=inner?inner.textContent:'';}
     if(!srcText||!srcText.trim())return;
     const expr=latexToExpr(srcText);
-    // 等式取右边；纯函数直接用
-    const parsed=expr.includes('=')?(expr.split('=')[1]||''):expr;
+    // 取等式的函数一侧（兼容 ax-1000=y 这种写法）；纯函数直接用
+    const parsed=funcSideOf(expr);
     const vars=findVars(parsed);
-    if(vars.length!==1)return;
+    if(vars.length===0)return;
+    // 自变量恒为 x（与画图按钮一致）；其余字母保持为参数
     plot.dataset.expr=parsed;
-    plot.dataset.varName=vars[0];
+    plot.dataset.varName='x';
+    // ★ 改公式后参数可能变多或变少（y=ln ax → y=ln ax-b 多了 b）。
+    // 旧参数表里没有 b，求值时 b 是 undefined，subtractScalar 直接抛异常，
+    // 每个采样点都是 NaN → 整张图空白（用户看到的就是"没有线"）。
+    // 这里把参数表与当前表达式对齐：新参数补初值 1，消失的参数丢掉，
+    // 参数集合变化时按新集合重建滑块。
+    const paramNames=vars.filter(v=>v!=='x');
+    if(paramNames.length>3){console.warn('参数太多，图像只显示前 3 个滑块');}
+    const oldParams=plotParamsOf(plot)||{};
+    const nextParams={};
+    paramNames.slice(0,3).forEach(k=>{
+      nextParams[k]=typeof oldParams[k]==='number'?oldParams[k]:1;
+    });
+    const oldNames=Object.keys(oldParams).sort().join(',');
+    const newNames=Object.keys(nextParams).sort().join(',');
+    if(oldNames!==newNames){
+      if(newNames)plot.dataset.params=JSON.stringify(nextParams);
+      else delete plot.dataset.params;
+      createParamSliders(plot,nextParams,plot.dataset.linkId);
+    }
     const cvEl=plot.querySelector('canvas');
     const W=Math.round(parseFloat(plot.dataset.w||PLOT_W)*scale);
     const H=Math.round(parseFloat(plot.dataset.h||PLOT_H)*scale);
-    drawPlotToCanvas(cvEl,parsed,vars[0],W,H,
-      parseFloat(plot.dataset.xmin||'-10'),parseFloat(plot.dataset.xmax||'10'));
+    drawPlotToCanvas(cvEl,parsed,'x',W,H,
+      parseFloat(plot.dataset.xmin||'-10'),parseFloat(plot.dataset.xmax||'10'),
+      paramNames.length?nextParams:null,plotYRangeOf(plot));
+    // 导函数也要拿到同样的参数，否则拖滑块时导函数曲线会断
+    if(newNames)syncDerivParams(plot.dataset.srcLink||plot.dataset.linkId||'',nextParams);
     // 有求导绑定：导函数标签和导函数图像也跟着重新求导
-    updateDerivGroup(srcEl,parsed,vars[0]);
+    updateDerivGroup(srcEl,parsed,'x');
     toast('图像已随公式更新');
   }catch(e){
     console.warn('同步图像失败',e);
@@ -4284,7 +4728,363 @@ function syncLinkedPlots(srcEl){
 }
 
 // --- 函数图像对象 ---
-function createPlotObj(wx,wy,expr,varName){
+// ---- 参数滑块 ----
+// 函数里除自变量外的字母都算参数（如 a*x^2 里的 a），每个参数配一条滑块。
+const PARAM_MIN=-5, PARAM_MAX=5, PARAM_STEP=0.1;
+
+function findPlotById(linkId){
+  if(!linkId)return null;
+  return document.querySelector('.plot-obj[data-link-id="'+linkId+'"], .plot-obj[data-slider-id="'+linkId+'"]');
+}
+
+// 让所有滑块面板跟随各自的图像
+function syncParamPanels(){
+  // 按 followId 分组：同一张函数图像的多个参数（如 a、b、c）必须纵向错开，
+  // 否则三块面板会完全重叠、用户只看得到最上面那一条。
+  const groups={};
+  document.querySelectorAll('#objLayer .param-panel').forEach(panel=>{
+    const id=panel.dataset.followId||'';
+    (groups[id]=groups[id]||[]).push(panel);
+  });
+  Object.keys(groups).forEach(id=>{
+    const list=groups[id];
+    const plot=findPlotById(id);
+    if(!plot){list.forEach(p=>p.remove());return;}
+    const pwx=parseFloat(plot.dataset.wx)||0;
+    const pwy=parseFloat(plot.dataset.wy)||0;
+    const pwh=parseFloat(plot.dataset.h||PLOT_H);
+    const base=worldToScreen(pwx,pwy+pwh+6);
+    const pw=Math.max(120,(parseFloat(plot.dataset.w||PLOT_W)*scale));
+    // 收起状态存在图像元素上：折叠时只留右下角那个三角按钮
+    const collapsed=plot.dataset.slidersCollapsed==='1';
+    // 滑块面板不能掉出可视区：图像贴近画布底边时，往下排的滑块会跑到屏幕外，
+    // 用户既看不到也点不到（和导函数图掉出屏幕是同一类问题）。
+    // 超出画布底边就整体上移到"刚好贴住底边"的位置。
+    const wrapH=canvasWrap.getBoundingClientRect().height;
+    let totalH=0;
+    if(!collapsed)list.forEach(p=>{totalH+=(p.offsetHeight||32)+4;});
+    let startTop=base.y;
+    if(!collapsed&&totalH>0){
+      const maxTop=wrapH-8-totalH;
+      if(startTop>maxTop)startTop=Math.max(6,maxTop);
+    }
+    let accTop=startTop;
+    list.forEach(panel=>{
+      if(collapsed){panel.style.display='none';return;}
+      panel.style.display='';
+      const ph=panel.offsetHeight||32;
+      panel.style.left=base.x+'px';
+      panel.style.top=accTop+'px';
+      panel.style.width=pw+'px';
+      accTop+=ph+4;   // 面板之间留 4px 缝
+    });
+  });
+  // 收起按钮：贴在图像右下角，跟随平移/缩放（和滑块同一套定位）
+  document.querySelectorAll('#objLayer .slider-toggle').forEach(tg=>{
+    const plot=findPlotById(tg.dataset.followId||'');
+    if(!plot){tg.remove();return;}
+    const pwx=parseFloat(plot.dataset.wx)||0;
+    const pwy=parseFloat(plot.dataset.wy)||0;
+    const pww=parseFloat(plot.dataset.w||PLOT_W);
+    const pwh=parseFloat(plot.dataset.h||PLOT_H);
+    const corner=worldToScreen(pwx+pww,pwy+pwh);
+    tg.style.left=(corner.x-5)+'px';
+    tg.style.top=(corner.y-5)+'px';
+    tg.classList.toggle('collapsed',plot.dataset.slidersCollapsed==='1');
+    tg.title=plot.dataset.slidersCollapsed==='1'?'展开参数滑块':'收起参数滑块';
+  });
+}
+
+// 为一组参数创建滑块
+function createParamSliders(plotEl,params,linkId){
+  removeParamSliders(plotEl);
+  const names=Object.keys(params||{});
+  if(!names.length)return;
+  let i=0;
+  names.forEach(name=>{
+    const panel=document.createElement('div');
+    panel.className='param-panel';
+    panel.dataset.followId=linkId||'';
+    panel.dataset.param=name;
+
+    const lab=document.createElement('span');
+    lab.className='pp-name';
+    lab.textContent=name;
+
+    const range=document.createElement('input');
+    range.type='range';
+    range.min=String(PARAM_MIN);range.max=String(PARAM_MAX);range.step=String(PARAM_STEP);
+    range.value=String(params[name]);
+
+    const val=document.createElement('span');
+    val.className='pp-val';
+    val.textContent=fmtNum(params[name]);
+
+    panel.appendChild(lab);panel.appendChild(range);panel.appendChild(val);
+    objLayer.appendChild(panel);
+
+    // 拖动滑块：更新参数并实时重绘
+    const onSlide=()=>{
+      const v=parseFloat(range.value);
+      val.textContent=fmtNum(v);
+      let cur={};
+      try{cur=JSON.parse(plotEl.dataset.params||'{}')||{};}catch(_){}
+      cur[name]=v;
+      plotEl.dataset.params=JSON.stringify(cur);
+      const cvEl=plotEl.querySelector('canvas');
+      if(cvEl&&plotEl.dataset.expr){
+        const W=Math.round(parseFloat(plotEl.dataset.w||PLOT_W)*scale);
+        const H=Math.round(parseFloat(plotEl.dataset.h||PLOT_H)*scale);
+        try{
+          const yr=plotYRangeOf(plotEl);
+          const res=drawPlotToCanvas(cvEl,plotEl.dataset.expr,plotEl.dataset.varName||'x',W,H,
+            parseFloat(plotEl.dataset.xmin||'-10'),parseFloat(plotEl.dataset.xmax||'10'),
+            cur,yr);
+          cvEl.style.width='100%';cvEl.style.height='100%';
+          // 旧数据没有锁定范围时，第一次拖动就地补一个，避免继续被归一化
+          if(!yr&&res&&isFinite(res.ymin)&&isFinite(res.ymax)){
+            plotEl.dataset.ylo=String(+res.ymin.toFixed(4));
+            plotEl.dataset.yhi=String(+res.ymax.toFixed(4));
+          }
+        }catch(_){}
+      }
+      // 导函数曲线跟着一起变（不然拖滑块后导函数会消失/走形）
+      syncDerivParams(plotEl.dataset.srcLink||plotEl.dataset.linkId||'',cur);
+    };
+    range.addEventListener('input',onSlide);
+    // 松手才记撤销点，避免拖动过程中刷满撤销栈
+    range.addEventListener('pointerdown',ev=>ev.stopPropagation());
+    range.addEventListener('change',()=>{markCanvasDirty();});
+    range.addEventListener('pointerup',ev=>{ev.stopPropagation();markCanvasDirty();});
+    panel.addEventListener('pointerdown',ev=>{
+      ev.stopPropagation();
+      pushUndoOnce();
+    });
+  });
+
+  // 右下角的收起按钮：有滑块才出现，点一下收起全部滑块
+  const toggle=document.createElement('button');
+  toggle.type='button';
+  toggle.className='slider-toggle';
+  toggle.dataset.followId=linkId||plotEl.dataset.linkId||'';
+  toggle.innerHTML='<svg viewBox="0 0 10 10"><polygon points="1,2.5 9,2.5 5,8" fill="currentColor"/></svg>';
+  toggle.addEventListener('pointerdown',ev=>ev.stopPropagation());
+  toggle.addEventListener('click',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    if(plotEl.dataset.slidersCollapsed==='1')delete plotEl.dataset.slidersCollapsed;
+    else plotEl.dataset.slidersCollapsed='1';
+    syncParamPanels();
+  });
+  objLayer.appendChild(toggle);
+
+  syncParamPanels();
+}
+
+// 一次拖动只压一个撤销点
+let __sliderUndoArmed=false;
+function pushUndoOnce(){
+  if(__sliderUndoArmed)return;
+  __sliderUndoArmed=true;
+  pushUndo();
+  setTimeout(()=>{__sliderUndoArmed=false;},400);
+}
+
+function removeParamSliders(plotEl){
+  const id=plotEl&&plotEl.dataset.linkId;
+  if(!id)return;
+  document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle').forEach(p=>{
+    if(p.dataset.followId===id)p.remove();
+  });
+}
+
+// 重画某张图像（y 范围变化后调用）
+function redrawPlotCanvas(el){
+  const cvEl=el.querySelector('canvas');
+  if(!cvEl||!el.dataset.expr)return;
+  const W=Math.round(parseFloat(el.dataset.w||PLOT_W)*scale);
+  const H=Math.round(parseFloat(el.dataset.h||PLOT_H)*scale);
+  try{
+    drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',W,H,
+      parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'),
+      plotParamsOf(el),plotYRangeOf(el));
+    cvEl.style.width='100%';cvEl.style.height='100%';
+  }catch(_){}
+}
+
+// 平移某张图像的可见 y 区间：deltaWorld>0 表示向上看（y 变大）
+function shiftPlotYRange(el,deltaWorld){
+  const yr=plotYRangeOf(el);
+  if(!yr||!isFinite(deltaWorld)||!deltaWorld)return;
+  const span=yr.hi-yr.lo;
+  const curOff=parseFloat(el.dataset.yoff)||0;
+  const maxOff=span*3;
+  const nextOff=Math.max(-maxOff,Math.min(maxOff,curOff+deltaWorld));
+  if(nextOff===curOff)return;
+  const real=nextOff-curOff;
+  el.dataset.ylo=String(+(yr.lo+real).toFixed(4));
+  el.dataset.yhi=String(+(yr.hi+real).toFixed(4));
+  const off=nextOff;
+  el.dataset.yoff=String(+off.toFixed(4));
+  redrawPlotCanvas(el);
+  syncYRangeBars();
+  markCanvasDirty();
+}
+
+// 没有锁定 y 范围时先锁一个（不锁就没法平移）
+function ensurePlotYRange(el){
+  if(plotYRangeOf(el))return true;
+  const cvEl=el.querySelector('canvas');
+  if(!cvEl||!el.dataset.expr)return false;
+  try{
+    const res=drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',
+      Math.round(parseFloat(el.dataset.w||PLOT_W)*scale),
+      Math.round(parseFloat(el.dataset.h||PLOT_H)*scale),
+      parseFloat(el.dataset.xmin||'-10'),parseFloat(el.dataset.xmax||'10'),
+      plotParamsOf(el),null);
+    if(res&&isFinite(res.ymin)&&isFinite(res.ymax)){
+      el.dataset.ylo=String(+res.ymin.toFixed(4));
+      el.dataset.yhi=String(+res.ymax.toFixed(4));
+      return true;
+    }
+  }catch(_){}
+  return false;
+}
+
+// 在图像右侧创建 y 范围滚动条
+function createYRangeBar(el){
+  const bar=document.createElement('div');
+  bar.className='yrange-bar';
+  bar.dataset.followId=el.dataset.linkId||'';
+  bar.title='上下拖动：平移 y 轴范围（双击恢复自动）';
+  const thumb=document.createElement('div');
+  thumb.className='yrange-thumb';
+  bar.appendChild(thumb);
+  objLayer.appendChild(bar);
+
+  let drag=null;
+  const applyDelta=dyPx=>{
+    if(!drag)return;
+    const yr=plotYRangeOf(el);
+    if(!yr)return;
+    // ★ 必须用真实高度：条刚创建时可能还没完成布局（高度是 0 或 1），
+    // 除以 1 会让拖 1px 就平移一整屏，y 范围直接飞掉（实测 ylo 冲到 -51412）。
+    const barH=Math.max(60,bar.offsetHeight||0);
+    // 拖满整条 = 平移一屏高度的 y 区间
+    shiftPlotYRange(el,(-dyPx/barH)*(yr.hi-yr.lo));
+  };
+  bar.addEventListener('pointerdown',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    if(!ensurePlotYRange(el))return;
+    drag={y:ev.clientY,id:ev.pointerId};
+    try{bar.setPointerCapture(ev.pointerId);}catch(_){}
+    pushUndoOnce();
+  });
+  bar.addEventListener('pointermove',ev=>{
+    if(!drag||ev.pointerId!==drag.id)return;
+    ev.stopPropagation();
+    ev.preventDefault();
+    const dy=ev.clientY-drag.y;
+    drag.y=ev.clientY;
+    applyDelta(dy);
+  });
+  const endDrag=ev=>{
+    if(!drag)return;
+    if(ev)ev.stopPropagation();
+    drag=null;
+    markCanvasDirty();
+  };
+  bar.addEventListener('pointerup',endDrag);
+  bar.addEventListener('pointercancel',endDrag);
+  // 滚轮微调；别让画布缩放抢走
+  bar.addEventListener('wheel',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    if(!ensurePlotYRange(el))return;
+    const yr=plotYRangeOf(el);
+    if(!yr)return;
+    const barH=Math.max(60,bar.offsetHeight||0);
+    shiftPlotYRange(el,(-ev.deltaY/barH)*(yr.hi-yr.lo));
+  });
+  // 双击：恢复自动 y 范围
+  bar.addEventListener('dblclick',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    delete el.dataset.ylo;delete el.dataset.yhi;delete el.dataset.yoff;
+    redrawPlotCanvas(el);
+    syncYRangeBars();
+    markCanvasDirty();
+    toast('已恢复自动 y 范围');
+  });
+  return bar;
+}
+
+// 滚动条跟随图像定位（平移/缩放后调用）
+function syncYRangeBars(){
+  document.querySelectorAll('#objLayer .yrange-bar').forEach(bar=>{
+    const plot=findPlotById(bar.dataset.followId||'');
+    if(!plot){bar.remove();return;}
+    const px=parseFloat(plot.dataset.wx)||0;
+    const py=parseFloat(plot.dataset.wy)||0;
+    const pw=parseFloat(plot.dataset.w||PLOT_W);
+    const ph=parseFloat(plot.dataset.h||PLOT_H);
+    const topLeft=worldToScreen(px,py);
+    const h=ph*scale;
+    // 位置一律用屏幕坐标，并保证整条留在可视区内：
+    // 放大后图像右边缘可能已经在屏幕外，单纯"收进图像内侧"仍会算出视口外的 x
+    //（实测捏合放大后 left=1296，而视口只有 1280 → 滚动条整个看不见）。
+    const barW=10, margin=6;
+    const wrapRect=canvasWrap.getBoundingClientRect();
+    const wrapW=wrapRect.width;
+    let left=topLeft.x+pw*scale+margin;     // 默认贴图像右侧外沿
+    if(left+barW>wrapW-margin)left=topLeft.x+pw*scale-barW-margin;  // 贴边出界就收进内侧
+    if(left+barW>wrapW-margin)left=wrapW-margin-barW;               // 仍出界：贴右边线
+    if(left<margin)left=margin;                                     // 也不许出左边
+    // 纵向同理：条顶对齐图像顶部，但整条不能掉出画布底部
+    let top=topLeft.y;
+    const wrapH=wrapRect.height;
+    if(top<0)top=0;
+    if(top+Math.max(40,h)>wrapH)top=Math.max(0,wrapH-Math.max(40,h));
+    bar.style.left=left+'px';
+    bar.style.top=top+'px';
+    bar.style.height=Math.max(40,h)+'px';
+    // 滑块位置反映已平移量；以 ±2 屏为量程
+    const yr=plotYRangeOf(plot);
+    const thumb=bar.querySelector('.yrange-thumb');
+    if(!thumb)return;
+    const th=thumb.offsetHeight||28;
+    if(!yr){thumb.style.top='50%';thumb.style.transform='translateY(-50%)';return;}
+    const span=yr.hi-yr.lo;
+    const off=parseFloat(plot.dataset.yoff)||0;
+    const frac=Math.max(-1,Math.min(1,off/(span*2)));
+    const usable=Math.max(0,h-th);
+    const topPx=(1-frac)/2*usable;   // 上移(正值) → 滑块靠上
+    thumb.style.top=topPx+'px';
+    thumb.style.transform='none';
+  });
+}
+
+function createPlotObj(wx,wy,expr,varName,params){
+  // ★ 参数表必须与表达式对齐，否则求值时缺失的那个字母是 undefined，
+  // math.js 直接抛异常，每个采样点都算成 NaN → 整张图空白。
+  // 典型场景：公式从 y=ln ax 改成 y=ln ax-b，旧参数表只有 {a:5}，
+  // b 没值；或用旧版本存下来的笔记，参数表本身就缺项。
+  // 放在这里统一兜底，画图按钮、恢复笔记、求导三条路径都能覆盖。
+  try{
+    const vname=varName||'x';
+    const need=findVars(expr).filter(v=>v!==vname);
+    if(need.length){
+      const merged=Object.assign({},params||{});
+      need.slice(0,3).forEach(k=>{
+        if(typeof merged[k]!=='number'||!isFinite(merged[k]))merged[k]=1;
+      });
+      Object.keys(merged).forEach(k=>{
+        if(need.indexOf(k)<0)delete merged[k];
+      });
+      params=merged;
+    }
+  }catch(_){}
   const el=document.createElement('div');
   el.className='obj plot-obj';
   el.dataset.baseScale='1';
@@ -4300,17 +5100,35 @@ function createPlotObj(wx,wy,expr,varName){
   // 和插入的图片一样放到 imgLayer（z=0，在画笔层 z=2 之下）：
   // 这样笔迹画在画布上会显示在图像"上面"，而不是被图像的白底盖住。
   document.getElementById('imgLayer').appendChild(el);
+  const linkId='lnk'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+  el.dataset.linkId=linkId;
+  let firstY=null;
   try{
-    drawPlotToCanvas(cvEl,expr,varName,PLOT_W,PLOT_H,-10,10);
+    firstY=drawPlotToCanvas(cvEl,expr,varName,PLOT_W,PLOT_H,-10,10,params||null);
   }catch(e){el.remove();return null;}
+  // 有参数（滑块）时把 y 范围锁死：否则每次拖滑块都重算 y 轴，
+  // a*x^2 的 a=1 和 a=3 会被归一化成同一个形状，看着像没反应。
+  if(params&&Object.keys(params).length&&firstY&&isFinite(firstY.ymin)&&isFinite(firstY.ymax)){
+    el.dataset.ylo=String(+firstY.ymin.toFixed(4));
+    el.dataset.yhi=String(+firstY.ymax.toFixed(4));
+  }
   attachObjBehavior(el,'plot');
   el.dataset.expr=expr;
   el.dataset.varName=varName;
+  if(params&&Object.keys(params).length){
+    el.dataset.params=JSON.stringify(params);
+    createParamSliders(el,params,linkId);
+  }
   // 右键 / 双击打开刻度设置
   el.addEventListener('dblclick',ev=>{
     ev.stopPropagation();
     openPlotSettings(el);
   });
+  // 右侧的 y 范围滚动条
+  createYRangeBar(el);
+  // 立刻定位一次：syncObjs 只在视图变化时跑，不主动调用的话
+  // 滚动条会停在左上角、高度只有 1px（点不中也拖不动）。
+  requestAnimationFrame(()=>{if(el.isConnected)syncYRangeBars();});
   return el;
 }
 
@@ -4353,7 +5171,8 @@ function openPlotSettings(el){
     const cvEl=el.querySelector('canvas');
     drawPlotToCanvas(cvEl,el.dataset.expr,el.dataset.varName||'x',
       Math.round(parseFloat(el.dataset.w)*scale),
-      Math.round(parseFloat(el.dataset.h)*scale),a,b);
+      Math.round(parseFloat(el.dataset.h)*scale),a,b,
+      plotParamsOf(el),plotYRangeOf(el));
     pop.remove();
     toast('范围已更新：x ∈ ['+a+', '+b+']');
   };
