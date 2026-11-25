@@ -98,6 +98,8 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
   display:flex;align-items:center;justify-content:center;padding:0;
   box-shadow:0 1px 4px rgba(0,0,0,.12);opacity:0;transition:all .12s}
 .lib-card:hover .lib-del{opacity:1}
+.lib-credit{height:40px;display:flex;align-items:center;justify-content:center;
+  font-size:12px;color:var(--text-3);flex-shrink:0;border-top:1px solid var(--line)}
 .lib-del:hover{color:#E53935;background:#fff}
 .lib-del svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;
   stroke-linecap:round;stroke-linejoin:round}
@@ -445,6 +447,29 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .math-input-wrap{border:none;border-radius:10px;padding:10px 12px;
   background:#fff;margin-bottom:12px;min-height:56px;overflow-x:auto}
 .math-input-wrap:focus-within{box-shadow:0 0 0 2px var(--accent-soft)}
+/* 框选笔迹的选区矩形（识别用）：盖在画布上，不接收指针事件 */
+.sel-box{position:absolute;z-index:6;pointer-events:none;border:1.5px dashed var(--accent);
+  background:rgba(108,76,241,.10);border-radius:3px;display:none}
+.sel-box.show{display:block}
+/* 识别结果确认卡片 */
+.recog-card{position:fixed;z-index:1200;width:min(420px,92vw);background:var(--panel);
+  border:1px solid var(--line);border-radius:14px;padding:16px;
+  box-shadow:0 12px 40px rgba(0,0,0,.22);font-size:13px;color:var(--text)}
+.recog-card h4{margin:0 0 4px;font-size:14px;font-weight:600}
+.recog-card .rc-sub{font-size:11.5px;color:var(--text-3);margin-bottom:10px}
+.recog-card .rc-preview{background:var(--panel-alt);border-radius:9px;padding:10px;
+  min-height:44px;overflow-x:auto;margin-bottom:10px}
+.recog-card .rc-preview math-field{width:100%;border:none;outline:none;background:transparent}
+.recog-card .rc-preview textarea{width:100%;border:none;outline:none;background:transparent;
+  resize:vertical;min-height:56px;font-family:inherit;font-size:14px;color:var(--text)}
+.recog-card .rc-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.recog-card .rc-row label{font-size:12px;color:var(--text-2);display:flex;gap:6px;align-items:center;cursor:pointer}
+.recog-card .rc-actions{display:flex;gap:8px}
+.recog-card button{padding:9px 16px;border-radius:9px;border:1px solid var(--line);
+  background:#fff;color:var(--text-2);font-size:13px;font-family:inherit;cursor:pointer}
+.recog-card button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;flex:1}
+.recog-card button.primary:disabled{opacity:.5;cursor:default}
+.recog-card .rc-err{color:#E53935;font-size:12px;margin-bottom:8px}
 /* 隐藏 math-field 自己的编辑工具栏（不是键盘布局切换栏） */
 .ML__edit-toolbar{display:none !important}
 
@@ -512,6 +537,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 <link rel="stylesheet" href="vendor/mathlive/mathlive-static.css">
 <script src="vendor/mathlive/mathlive.min.js"></script>
 <script src="vendor/math.js"></script>
+<!-- 可选：打包「带密钥版」时注入；文件不存在也不影响页面运行（404 静默忽略） -->
+<script src="recog-default.js" onerror="void 0"></script>
 </head>
 <body>
 
@@ -542,6 +569,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       <p>还没有笔记，点右上角「新建」开始</p>
     </div>
   </div>
+  <div class="lib-credit">开发人：亡灵</div>
 </div>
 
 <div class="app">
@@ -653,6 +681,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       </button>
       <button class="tool" id="lassoTool" title="套索选择">
         <svg viewBox="0 0 24 24"><path d="M4.02 12a8 8 0 1 1 16 0c0 4.42-3.58 8-8 8"/><circle cx="4" cy="20" r="1.5"/></svg>
+      </button>
+      <!-- 框选笔迹后识别：独立按钮，不影响套索原有的选择/平移 -->
+      <button class="tool" id="recogTool" title="框选笔迹并识别（公式 / 文字）">
+        <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
       </button>
       <div class="tb-sep"></div>
 
@@ -824,6 +856,8 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
         <canvas id="canvas"></canvas>
         <!-- 文字 / 公式对象层（在画笔上方） -->
         <div class="obj-layer" id="objLayer"></div>
+        <!-- 框选笔迹的选区矩形（识别用） -->
+        <div class="sel-box" id="selBox"></div>
         <input type="file" id="imageFile" accept="image/*" style="display:none">
       </div>
     </div>
@@ -940,6 +974,8 @@ function positionPanel(panel,btn){placePanelInToolbar(panel,btn);}
 
 // 官网交互：**再点一次当前工具**展开它的二级面板
 function activateTool(name){
+  // 切走工具就清掉双击选中的笔迹（框选识别模式的选区保留，它有自己的生命周期）
+  selectedStrokes=[];
   const t=tools[name];
   if(!t) return;
   const wasActive=mode===name;
@@ -979,7 +1015,7 @@ tools.pen.btn.onclick=()=>activateTool('pen');
 tools.highlighter.btn.onclick=()=>activateTool('highlighter');
 tools.eraser.btn.onclick=()=>activateTool('eraser');
 
-// 套索：不展开面板，同时退出文字插入态
+// 套索：不展开面板，同时退出文字插入态（保持原有行为：选中/平移）
 document.getElementById('lassoTool').onclick=function(){
   mode='lasso';closeAllPanels();
   Object.values(tools).forEach(v=>v.btn.classList.remove('active'));
@@ -987,6 +1023,26 @@ document.getElementById('lassoTool').onclick=function(){
   this.classList.add('active');
   insertMode=null;
   objLayer.classList.remove('editing');
+  // 退出框选态时清掉选区框
+  selDrag=null;selRectWorld=null;updateSelBox();
+};
+
+// 框选识别：进入框选模式；已经框好了就直接识别，否则提示先框选
+document.getElementById('recogTool').onclick=function(e){
+  e.stopPropagation();
+  if(mode==='select'&&selRectWorld){
+    runRecognition();
+    return;
+  }
+  closeAllPanels();
+  mode='select';
+  Object.values(tools).forEach(v=>v.btn.classList.remove('active'));
+  document.querySelectorAll('.tool.active').forEach(t=>t.classList.remove('active'));
+  this.classList.add('active');
+  insertMode=null;
+  objLayer.classList.remove('editing');
+  if(selRectWorld)runRecognition();
+  else toast('在笔迹上拖出方框，松手自动识别');
 };
 
 colorToolBtn.onclick=function(e){
@@ -1419,7 +1475,11 @@ function redraw(){
   }
   ctx.restore();
 }
-function redrawAll(){redraw();drawGrid();drawCursor();syncObjs();}
+function redrawAll(){
+  redraw();drawGrid();drawCursor();syncObjs();
+  // 选区框跟着视图走（平移/缩放后仍贴着原来那几笔）
+  if(typeof updateSelBox==='function')updateSelBox();
+}
 
 // 缩放结束后把函数图像按当前尺寸重绘一遍：
 // 只靠 CSS 拉伸会模糊，重绘一次才能保证刻度清晰、不出空白。
@@ -1439,10 +1499,54 @@ function redrawPlotsCrisp(){
   syncObjs();
 }
 
+// 判断一笔是否被橡皮路径碰过（点列到橡皮折线的距离 <= 橡皮半径 + 笔迹半宽）
+function strokeTouchesPath(st,er){
+  const erR=er.size/2;
+  const erPts=er.pts;
+  if(!erPts||!erPts.length)return false;
+  for(const q of st.pts){
+    const r=erR+(st.size||3)/2;
+    let minD;
+    if(erPts.length===1){
+      minD=Math.hypot(q.x-erPts[0].x,q.y-erPts[0].y);
+    }else{
+      minD=Infinity;
+      for(let i=1;i<erPts.length;i++){
+        const d=distPointSeg(q.x,q.y,erPts[i-1].x,erPts[i-1].y,erPts[i].x,erPts[i].y);
+        if(d<minD)minD=d;
+      }
+    }
+    if(minD<=r)return true;
+  }
+  return false;
+}
+
+// 整笔擦除：橡皮划过的笔整笔删掉（一笔一笔擦掉）
+function eraseStrokesAlongPath(er){
+  const touched=new Set();
+  for(const st of strokes){
+    if(st.mode==='eraser')continue;
+    if(strokeTouchesPath(st,er))touched.add(st);
+  }
+  if(!touched.size)return false;
+  for(let i=strokes.length-1;i>=0;i--){
+    if(touched.has(strokes[i]))strokes.splice(i,1);
+  }
+  return true;
+}
+
 function commitStroke(){
   // 矢量方案：把正在画的那一笔推入 strokes 即可，不做任何像素烘焙。
   if(!curStroke)return;
   if(curStroke.pts.length===0){curStroke=null;return;}
+  // 整笔擦除模式：橡皮本身不进 strokes，而是把碰到的笔整笔删掉。
+  // （以前 eraseType 只在面板里赋值、从没被使用，两种橡皮模式行为完全一样。）
+  if(curStroke.mode==='eraser'&&eraseType==='stroke'){
+    eraseStrokesAlongPath(curStroke);
+    curStroke=null;
+    redrawAll();
+    return;
+  }
   strokes.push(curStroke);
   curStroke=null;
 }
@@ -1560,6 +1664,18 @@ function onDown(e){
   // 单指触摸 = 画画（和笔一样）。平移画板改用双指拖动。
   // 只有点中对象（进入拖动状态）时才拖对象，见 attachObjBehavior。
   if(mode==='lasso'){
+    // 双击选中的笔迹：按住选区内部 = 拖动这批笔迹
+    if(selectedStrokes.length&&selRectWorld){
+      const r0=canvas.getBoundingClientRect();
+      const wx=(e.clientX-r0.left-offsetX)/scale, wy=(e.clientY-r0.top-offsetY)/scale;
+      const inBox=(wx>=selRectWorld.x&&wx<=selRectWorld.x+selRectWorld.w
+                && wy>=selRectWorld.y&&wy<=selRectWorld.y+selRectWorld.h);
+      if(inBox){
+        pushUndo();
+        selStrokeDrag={id:e.pointerId,sx:e.clientX,sy:e.clientY,lx:e.clientX,ly:e.clientY,list:selectedStrokes};
+        return;
+      }
+    }
     // 套索 = 选择/移动工具：
     // 图片放在 imgLayer(z=0)，被画布(z=2)盖住，elementFromPoint 永远命中画布，
     // 所以这里用 elementsFromPoint 穿透画布找到底下的图片对象。
@@ -1570,9 +1686,31 @@ function onDown(e){
       startDrag(e,hit);
       return;
     }
-    // 没点到对象：平移视图
+    // 没点到对象：平移视图（套索原本的行为）
     const cx=e.clientX,cy=e.clientY;
     panStartX=cx;panStartY=cy;panOX=offsetX;panOY=offsetY;
+    return;
+  }
+  // 框选模式：已有选区时，点在选区内 = 拖动这些笔迹；点在外面 = 重新框选
+  if(mode==='select'){
+    const r=canvas.getBoundingClientRect();
+    if(selRectWorld){
+      const wx=(e.clientX-r.left-offsetX)/scale, wy=(e.clientY-r.top-offsetY)/scale;
+      const inside=(wx>=selRectWorld.x&&wx<=selRectWorld.x+selRectWorld.w
+                 && wy>=selRectWorld.y&&wy<=selRectWorld.y+selRectWorld.h);
+      if(inside){
+        const list=pickStrokesInRect(selRectWorld);
+        if(list.length){
+          pushUndo();          // 拖动前压一次撤销点，松手不重复压
+          selStrokeDrag={id:e.pointerId,sx:e.clientX,sy:e.clientY,lx:e.clientX,ly:e.clientY,list};
+          return;
+        }
+      }
+      // 点在选区外：旧选区作废，开始新的框选
+      selRectWorld=null;updateSelBox();
+    }
+    selDrag={x0:e.clientX-r.left,y0:e.clientY-r.top,x1:e.clientX-r.left,y1:e.clientY-r.top,id:e.pointerId};
+    updateSelBox();
     return;
   }
   const r=canvas.getBoundingClientRect();
@@ -1633,9 +1771,31 @@ function onMove(e){
     redrawAll();return;
   }
   if(pinching)return;   // 捏合中不响应绘画
+  // 套索：单指拖动平移视图（原有的行为；拆框选功能时误删过，这里补回）
   if(mode==='lasso'&&panStartX!==undefined){
     offsetX=panOX+(e.clientX-panStartX);offsetY=panOY+(e.clientY-panStartY);
     redrawAll();return;
+  }
+  if((mode==='select'||mode==='lasso')&&selStrokeDrag){
+    if(selStrokeDrag.id!==undefined&&e.pointerId!==selStrokeDrag.id)return;
+    const dx=(e.clientX-selStrokeDrag.lx)/scale;
+    const dy=(e.clientY-selStrokeDrag.ly)/scale;
+    if(dx||dy){
+      for(const st of selStrokeDrag.list){
+        for(const q of st.pts){q.x+=dx;q.y+=dy;}
+      }
+      if(selRectWorld){selRectWorld.x+=dx;selRectWorld.y+=dy;}
+      selStrokeDrag.lx=e.clientX;selStrokeDrag.ly=e.clientY;
+      redrawAll();
+    }
+    return;
+  }
+  if(mode==='select'&&selDrag){
+    if(selDrag.id!==undefined&&e.pointerId!==selDrag.id)return;
+    const r=canvas.getBoundingClientRect();
+    selDrag.x1=e.clientX-r.left;selDrag.y1=e.clientY-r.top;
+    updateSelBox();
+    return;
   }
   const r=canvas.getBoundingClientRect();
   cursorX=e.clientX-r.left;cursorY=e.clientY-r.top;
@@ -1697,8 +1857,440 @@ function onUp(){
     strokePushedUndo=false;redoBeforeStroke=null;
   }
   panStartX=undefined;
+  if((mode==='select'||mode==='lasso')&&selStrokeDrag){
+    selStrokeDrag=null;
+    markCanvasDirty();
+  }else if(mode==='select'&&selDrag){
+    finishSelection();
+  }
   // 注意：这里不清 pinchStartDist。它在 touchend(全抬起) / touchcancel 里清，
   // 否则捏合中抬起一根手指就 onUp 把捏合打断。
+}
+
+// ============ 手写识别（框选 → 百度公式识别 → 插入公式/文字） ============
+// 选区拖动状态：屏幕坐标（相对 canvas）
+let selDrag=null;
+let selRectWorld=null;      // 最近一次有效选区（世界坐标）
+let selStrokeDrag=null;     // 拖动已选笔迹的状态 {id,sx,sy,lx,ly,list}
+let selectedStrokes=[];      // 套索模式下双击选中的笔迹（拖动用）
+const RECOG_KEY_STORE='hm_recog_cfg_v1';
+
+function updateSelBox(){
+  const box=document.getElementById('selBox');
+  if(!box)return;
+  if(selDrag){
+    const x=Math.min(selDrag.x0,selDrag.x1), y=Math.min(selDrag.y0,selDrag.y1);
+    box.style.left=x+'px';box.style.top=y+'px';
+    box.style.width=Math.abs(selDrag.x1-selDrag.x0)+'px';
+    box.style.height=Math.abs(selDrag.y1-selDrag.y0)+'px';
+    box.classList.add('show');
+    return;
+  }
+  // 框选已结束：按世界坐标重画，保证平移/缩放后框仍贴着原来的笔迹。
+  // （之前这里只看 selDrag，结束瞬间被置空 → 框立刻被隐藏，看上去像没选中。）
+  if(selRectWorld){
+    const a=worldToScreen(selRectWorld.x,selRectWorld.y);
+    box.style.left=a.x+'px';box.style.top=a.y+'px';
+    box.style.width=(selRectWorld.w*scale)+'px';
+    box.style.height=(selRectWorld.h*scale)+'px';
+    box.classList.add('show');
+    return;
+  }
+  box.classList.remove('show');
+}
+
+function finishSelection(){
+  const r=canvas.getBoundingClientRect();
+  const d=selDrag;selDrag=null;
+  if(!d){updateSelBox();return;}
+  const x0=Math.min(d.x0,d.x1), y0=Math.min(d.y0,d.y1);
+  const x1=Math.max(d.x0,d.x1), y1=Math.max(d.y0,d.y1);
+  // 太小的框当成误触
+  if(x1-x0<24||y1-y0<24){
+    selRectWorld=null;updateSelBox();toast('框选范围太小，再拖一次');return;
+  }
+  selRectWorld={
+    x:(x0-offsetX)/scale, y:(y0-offsetY)/scale,
+    w:(x1-x0)/scale,     h:(y1-y0)/scale
+  };
+  updateSelBox();
+  const n=pickStrokesInRect(selRectWorld).length;
+  if(!n){toast('框内没有笔迹，再框一次');return;}
+  // 框完直接开始识别（用户要求改回自动识别）
+  toast('已选中 '+n+' 笔，识别中…');
+  runRecognition();
+}
+
+
+function recogCfgGet(){
+  let cfg={};
+  try{cfg=JSON.parse(localStorage.getItem(RECOG_KEY_STORE)||'{}')||{};}catch(_){cfg={};}
+  // 可选的内置默认值：由外部脚本 recog-default.js 提供（该文件不纳入 git）。
+  // 这样源码里永远不含密钥，只有本地打包时临时注入的那一份才带。
+  if((!cfg.apiKey||!cfg.secretKey)&&window.RECOG_DEFAULT_CFG){
+    cfg={
+      apiKey:window.RECOG_DEFAULT_CFG.apiKey||'',
+      secretKey:window.RECOG_DEFAULT_CFG.secretKey||''
+    };
+  }
+  return cfg;
+}
+function recogCfgSet(cfg){
+  try{localStorage.setItem(RECOG_KEY_STORE,JSON.stringify(cfg));}catch(_){}
+}
+
+// 哪些笔迹落在矩形内：用「整笔归属」判断（重心在框内 或 超过 60% 的点在框内），
+// 和拖动图片时的 grabInkUnder 同一套规则，比逐点判定更符合直觉。
+function pickStrokesInRect(rect){
+  if(!rect)return [];
+  const out=[];
+  for(const st of strokes){
+    if(!st.pts||!st.pts.length)continue;
+    if(st.mode==='eraser')continue;      // 橡皮笔迹不是内容，不送识别
+    let inCnt=0,sx=0,sy=0;
+    for(const q of st.pts){
+      sx+=q.x;sy+=q.y;
+      if(q.x>=rect.x&&q.x<=rect.x+rect.w&&q.y>=rect.y&&q.y<=rect.y+rect.h)inCnt++;
+    }
+    const cx=sx/st.pts.length, cy=sy/st.pts.length;
+    const centerIn=(cx>=rect.x&&cx<=rect.x+rect.w&&cy>=rect.y&&cy<=rect.y+rect.h);
+    if(centerIn||inCnt>st.pts.length*0.6)out.push(st);
+  }
+  return out;
+}
+
+// 点到线段的距离
+function distPointSeg(px,py,x1,y1,x2,y2){
+  const dx=x2-x1,dy=y2-y1;
+  const len2=dx*dx+dy*dy;
+  let t=len2?((px-x1)*dx+(py-y1)*dy)/len2:0;
+  t=Math.max(0,Math.min(1,t));
+  const cx=x1+t*dx, cy=y1+t*dy;
+  return Math.hypot(px-cx,py-cy);
+}
+
+// 命中检测：屏幕坐标下哪一笔离点最近（带笔迹宽度和触摸容差）
+function hitStrokeAt(clientX,clientY){
+  const r=canvas.getBoundingClientRect();
+  const wx=(clientX-r.left-offsetX)/scale, wy=(clientY-r.top-offsetY)/scale;
+  const tol=14/scale;      // 14px 的触摸容差
+  let best=null,bestD=Infinity;
+  for(const st of strokes){
+    if(st.mode==='eraser')continue;
+    const pts=st.pts;
+    if(!pts||!pts.length)continue;
+    let minD;
+    if(pts.length===1){
+      minD=Math.hypot(wx-pts[0].x,wy-pts[0].y);
+    }else{
+      minD=Infinity;
+      for(let i=1;i<pts.length;i++){
+        const d=distPointSeg(wx,wy,pts[i-1].x,pts[i-1].y,pts[i].x,pts[i].y);
+        if(d<minD)minD=d;
+      }
+    }
+    const halfW=(st.size||3)/2;
+    const d=minD-halfW;
+    if(d<tol&&d<bestD){bestD=d;best=st;}
+  }
+  return best;
+}
+
+// 双击选中一笔：给它套上选区框，之后按住即可拖动
+function selectStrokeGroup(st){
+  if(!st||!st.pts||!st.pts.length)return;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const q of st.pts){
+    if(q.x<minX)minX=q.x; if(q.x>maxX)maxX=q.x;
+    if(q.y<minY)minY=q.y; if(q.y>maxY)maxY=q.y;
+  }
+  const pad=12;
+  selectedStrokes=[st];
+  selRectWorld={x:minX-pad,y:minY-pad,w:maxX-minX+pad*2,h:maxY-minY+pad*2};
+  updateSelBox();
+  toast('已选中一笔，按住拖动即可移动');
+}
+
+// 识别结果确认卡片：可编辑 LaTeX / 纯文字，确认后插入
+function showRecogCard(latex,anchorWorld){
+  document.querySelectorAll('.recog-card').forEach(n=>n.remove());
+  const card=document.createElement('div');
+  card.className='recog-card';
+  const clean=latexToReadable(latex||'');
+  card.innerHTML=''
+    +'<h4>识别结果</h4>'
+    +'<div class="rc-sub">可以修改后再插入</div>'
+    +'<div class="rc-preview" id="rcPreview"></div>'
+    +'<div class="rc-row">'
+    +'  <label><input type="radio" name="rcType" value="math" checked>公式</label>'
+    +'  <label><input type="radio" name="rcType" value="text">文字</label>'
+    +'</div>'
+    +'<div class="rc-err" id="rcErr"></div>'
+    +'<div class="rc-actions">'
+    +'  <button id="rcCancel">取消</button>'
+    +'  <button id="rcInsert" class="primary">插入</button>'
+    +'</div>';
+  document.body.appendChild(card);
+
+  const preview=card.querySelector('#rcPreview');
+  let curMode='math';
+  const build=()=>{
+    preview.innerHTML='';
+    if(curMode==='math'){
+      const mf=document.createElement('math-field');
+      mf.setAttribute('virtual-keyboard-mode','manual');
+      mf.setAttribute('math-virtual-keyboard-policy','manual');
+      try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
+      mf.style.setProperty('border','none','important');
+      mf.style.setProperty('outline','none','important');
+      mf.style.setProperty('background','transparent','important');
+      try{mf.value=latex;}catch(_){mf.setAttribute('value',latex);}
+      preview.appendChild(mf);
+      card._mf=mf;
+    }else{
+      const ta=document.createElement('textarea');
+      ta.value=clean;
+      preview.appendChild(ta);
+      card._ta=ta;
+    }
+  };
+  build();
+  card.querySelectorAll('input[name=rcType]').forEach(r=>{
+    r.onchange=()=>{curMode=r.value;build();};
+  });
+
+  // 定位：贴选区上方，出界就夹回来
+  const r=canvas.getBoundingClientRect();
+  const sx=(anchorWorld.x*scale+offsetX)+r.left;
+  const sy=(anchorWorld.y*scale+offsetY)+r.top;
+  card.style.left=Math.max(8,Math.min(sx,window.innerWidth-432))+'px';
+  card.style.top=Math.max(8,Math.min(sy+40,window.innerHeight-320))+'px';
+
+  card.querySelector('#rcCancel').onclick=()=>card.remove();
+  card.querySelector('#rcInsert').onclick=async()=>{
+    const errEl=card.querySelector('#rcErr');
+    errEl.textContent='';
+    try{
+      if(curMode==='math'){
+        const v=card._mf?card._mf.value:'';
+        if(!v||!v.trim()){errEl.textContent='公式是空的';return;}
+        pushUndo();
+        const el=createMathObj(anchorWorld.x,anchorWorld.y,v);
+        selectObj(null);
+        toast('已插入公式');
+      }else{
+        const v=card._ta?card._ta.value:'';
+        if(!v.trim()){errEl.textContent='文字是空的';return;}
+        pushUndo();
+        createTextObj(anchorWorld.x,anchorWorld.y,v);
+        selectObj(null);
+        toast('已插入文字');
+      }
+      card.remove();
+      markCanvasDirty();
+      // 插完清掉选区，避免框一直留着
+      selRectWorld=null;
+      const box=document.getElementById('selBox');
+      if(box)box.classList.remove('show');
+    }catch(e){
+      errEl.textContent='插入失败：'+e.message;
+    }
+  };
+}
+
+// 识别入口
+// 识别模式：'baidu' 走百度公式识别；'offline' 只放一个空公式框。
+// 没填密钥时自动退回 offline，避免用户点了没反应。
+const RECOG_MODE='baidu';
+
+// 百度 OCR：先用 API Key / Secret Key 换 access_token（有效期 30 天，缓存起来）
+let __bdToken={token:'',exp:0};
+async function baiduAccessToken(cfg){
+  const now=Date.now();
+  if(__bdToken.token&&__bdToken.exp>now+60000)return __bdToken.token;
+  const url='https://aip.baidubce.com/oauth/2.0/token'
+    +'?grant_type=client_credentials'
+    +'&client_id='+encodeURIComponent(cfg.apiKey)
+    +'&client_secret='+encodeURIComponent(cfg.secretKey);
+  const r=await httpRequest({url,method:'POST'});
+  const d=r.data||{};
+  if(!d.access_token)throw new Error(d.error_description||d.error||'获取 access_token 失败');
+  __bdToken={token:d.access_token,exp:now+(d.expires_in||2592000)*1000};
+  return d.access_token;
+}
+
+// 把框选的笔迹渲染成 PNG（百度要图片，不吃笔画坐标）。
+// 背景用白底黑笔，识别引擎对白底黑字最友好。
+function renderSelectionToPng(list){
+  if(!list||!list.length)return null;
+  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const st of list){
+    for(const q of st.pts){
+      if(q.x<minX)minX=q.x; if(q.x>maxX)maxX=q.x;
+      if(q.y<minY)minY=q.y; if(q.y>maxY)maxY=q.y;
+    }
+  }
+  const pad=Math.max(12,(maxY-minY)*0.12);
+  minX-=pad;minY-=pad;maxX+=pad;maxY+=pad;
+  const wWorld=Math.max(1,maxX-minX), hWorld=Math.max(1,maxY-minY);
+  // 放大到足够清晰：短边至少 80px，长边不超过 2000px
+  let s2=Math.min(2000/Math.max(wWorld,hWorld), Math.max(1, 80/Math.min(wWorld,hWorld)));
+  if(!isFinite(s2)||s2<=0)s2=2;
+  const W=Math.max(60,Math.round(wWorld*s2));
+  const H=Math.max(60,Math.round(hWorld*s2));
+
+  const cv=document.createElement('canvas');
+  cv.width=W;cv.height=H;
+  const c2=cv.getContext('2d');
+  c2.fillStyle='#FFFFFF';c2.fillRect(0,0,W,H);
+  c2.translate(-minX*s2,-minY*s2);
+  c2.scale(s2,s2);
+  c2.strokeStyle='#000000';c2.fillStyle='#000000';
+  c2.lineCap='round';c2.lineJoin='round';
+  for(const st of list){
+    if(st.mode==='eraser')continue;
+    const pts=st.pts;
+    if(!pts||!pts.length)continue;
+    // 线宽按世界坐标给一个固定值，太细识别不出来
+    c2.lineWidth=Math.max(2.2, (st.size||3)*1.2);
+    if(pts.length===1){
+      c2.beginPath();c2.arc(pts[0].x,pts[0].y,c2.lineWidth/2,0,Math.PI*2);c2.fill();
+    }else{
+      c2.beginPath();c2.moveTo(pts[0].x,pts[0].y);
+      for(let i=1;i<pts.length;i++)c2.lineTo(pts[i].x,pts[i].y);
+      c2.stroke();
+    }
+  }
+  return {dataUrl:cv.toDataURL('image/png'),w:W,h:H};
+}
+
+// 统一 HTTP：原生优先（安卓自带 CapacitorHttp，绕开跨域），浏览器退回 fetch
+async function httpRequest({url,method,headers,body,form}){
+  const nativeHttp=(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorHttp);
+  if(nativeHttp){
+    const opts={url,method:method||'GET'};
+    if(headers)opts.headers=headers;
+    if(form){
+      opts.headers=Object.assign({'Content-Type':'application/x-www-form-urlencoded'},headers||{});
+      opts.data=form;
+    }
+    const r=await nativeHttp.request(opts);
+    let d=r.data;
+    if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){}}
+    return {status:r.status,data:d};
+  }
+  const res=await fetch(url,{method:method||'GET',headers,body:form?new URLSearchParams(form).toString():body});
+  let d=null;try{d=await res.json();}catch(_){}
+  return {status:res.status,data:d};
+}
+
+// 调百度公式识别：图片以 base64 放进 x-www-form-urlencoded
+async function baiduFormula(png,cfg){
+  const token=await baiduAccessToken(cfg);
+  const b64=png.dataUrl.split(',')[1]||'';
+  const url='https://aip.baidubce.com/rest/2.0/ocr/v1/formula?access_token='+encodeURIComponent(token);
+  return await httpRequest({url,method:'POST',form:{image:b64}});
+}
+
+async function runRecognition(){
+  if(!selRectWorld){toast('先用套索框选要识别的笔迹');return;}
+  const list=pickStrokesInRect(selRectWorld);
+  if(!list.length){toast('框内没有笔迹');return;}
+
+  const cfg=recogCfgGet();
+  const hasKey=cfg.apiKey&&cfg.secretKey;
+  // 没配密钥就直接放可编辑公式框，不让用户卡在"点了没反应"
+  if(RECOG_MODE!=='baidu'||!hasKey){
+    if(RECOG_MODE==='baidu'&&!hasKey)toast('还没填百度 API Key，已放置可编辑公式框');
+    insertEditableFormulaAtSelection();
+    return;
+  }
+
+  toast('识别中…');
+  try{
+    const png=renderSelectionToPng(list);
+    if(!png){toast('这些笔迹无法识别');return;}
+    const {status,data}=await baiduFormula(png,cfg);
+    if(status!==200){
+      const msg=(data&&(data.error_msg||data.error))||('HTTP '+status);
+      toast('识别失败：'+msg);
+      return;
+    }
+    if(data&&data.error_code){
+      toast('识别失败：'+(data.error_msg||('错误码 '+data.error_code)));
+      return;
+    }
+    // 优先取单独分离出来的公式结果，没有再拼 words_result
+    let latex='';
+    if(Array.isArray(data.formula_result)&&data.formula_result.length){
+      latex=data.formula_result.map(x=>(x.words||'')).join(' \\\\ ');
+    }else if(Array.isArray(data.words_result)&&data.words_result.length){
+      latex=data.words_result.map(x=>(x.words||'')).filter(Boolean).join(' ');
+    }
+    if(!latex.trim()){toast('没有识别出内容');return;}
+    showRecogCard(latex,selRectWorld);
+  }catch(e){
+    toast('识别请求失败：'+(e.message||e));
+  }
+}
+
+// 离线：在选区左上角放一个空公式对象并直接进入编辑态。
+// 位置用选区世界坐标，字号按选区高度估算，让新公式大致贴合原笔迹大小。
+function insertEditableFormulaAtSelection(){
+  const rect=selRectWorld;
+  if(!rect)return;
+  // 选区高度换算成字号：一屏高的字大约对应选区高度，夹在 14..48 之间
+  const fs=Math.max(14,Math.min(48,Math.round(rect.h*0.72)));
+  pushUndo();
+  const el=createMathObj(rect.x,rect.y,'');
+  try{
+    el.dataset.fontSize=String(fs);
+    el.style.fontSize=(fs*scale)+'px';
+  }catch(_){}
+  selectObj(null);
+  // 清掉选区，避免框挡着新公式
+  selRectWorld=null;
+  const box=document.getElementById('selBox');
+  if(box)box.classList.remove('show');
+  // 双击进入编辑（复用公式对象自己的编辑入口）
+  try{
+    el.dispatchEvent(new MouseEvent('dblclick',{bubbles:true}));
+  }catch(_){}
+  markCanvasDirty();
+  toast('已放置公式框，双击可再编辑');
+}
+
+// 识别密钥设置面板（挂在「更多」里，也由识别流程自动调起）
+function openRecogSettings(){
+  document.querySelectorAll('.recog-card').forEach(n=>n.remove());
+  const cfg=recogCfgGet();
+  const card=document.createElement('div');
+  card.className='recog-card';
+  card.innerHTML=''
+    +'<h4>手写识别设置</h4>'
+    +'<div class="rc-sub">填入百度智能云的 API Key / Secret Key（只存在本机）</div>'
+    +'<div class="rc-preview">'
+    +'  <input id="rcApiKey" placeholder="API Key" style="width:100%;border:none;outline:none;background:transparent;font-family:inherit;font-size:13px;margin-bottom:8px" value="'+(cfg.apiKey||'').replace(/"/g,'&quot;')+'">'
+    +'  <input id="rcSecretKey" placeholder="Secret Key" style="width:100%;border:none;outline:none;background:transparent;font-family:inherit;font-size:13px" value="'+(cfg.secretKey||'').replace(/"/g,'&quot;')+'">'
+    +'</div>'
+    +'<div class="rc-err" id="rcErr"></div>'
+    +'<div class="rc-actions">'
+    +'  <button id="rcCancel">取消</button>'
+    +'  <button id="rcInsert" class="primary">保存</button>'
+    +'</div>';
+  document.body.appendChild(card);
+  card.style.left=Math.max(8,Math.min(window.innerWidth/2-210,window.innerWidth-432))+'px';
+  card.style.top='90px';
+  card.querySelector('#rcCancel').onclick=()=>card.remove();
+  card.querySelector('#rcInsert').onclick=()=>{
+    const id=card.querySelector('#rcApiKey').value.trim();
+    const key=card.querySelector('#rcSecretKey').value.trim();
+    if(!id||!key){card.querySelector('#rcErr').textContent='两项都要填';return;}
+    recogCfgSet({apiKey:id,secretKey:key});
+    __bdToken={token:'',exp:0};   // 换 key 后旧 token 作废
+    card.remove();
+    toast('已保存百度密钥');
+  };
 }
 
 // 选中图片时图片层被提到画布之上（z=3），笔滑到图片上会先被图片接住，
@@ -1713,7 +2305,7 @@ canvasWrap.addEventListener('pointerdown',e=>{
   if(!imgObj)return;
   // 落点在四角手柄或删除按钮上，仍然交给手柄处理
   if(t.closest('.obj-handle')||t.closest('.obj-del'))return;
-  if(mode==='lasso')return;   // 套索模式下点图片是选中，不是画
+  if(mode==='lasso'||mode==='select')return;   // 选择/框选模式下点图片不画
 
   e.stopPropagation();        // 不让图片的拖动逻辑接手
   selectObj(null);            // 顺便退出调节状态，图片层降回画布下面
@@ -1772,6 +2364,10 @@ function tryEnterImgDrag(clientX,clientY){
   return true;
 }
 canvas.addEventListener('dblclick',e=>{
+  if(mode==='lasso'){
+    const hit=hitStrokeAt(e.clientX,e.clientY);
+    if(hit){e.preventDefault();selectStrokeGroup(hit);return;}
+  }
   if(tryEnterImgDrag(e.clientX,e.clientY))e.preventDefault();
 });
 
@@ -1793,6 +2389,10 @@ canvas.addEventListener('pointerup',e=>{
   const now=performance.now();
   if(lastTap&&now-lastTap.t<420&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<40){
     lastTap=null;
+    if(mode==='lasso'){
+      const hit=hitStrokeAt(e.clientX,e.clientY);
+      if(hit){selectStrokeGroup(hit);return;}
+    }
     tryEnterImgDrag(e.clientX,e.clientY);
   }else{
     lastTap={x:e.clientX,y:e.clientY,t:now};
@@ -2174,6 +2774,8 @@ function renderLibrary(){
       toast('已删除笔记');
     };
 
+    card.appendChild(del);
+
     card.onclick=()=>openNote(n.id);
     libGrid.appendChild(card);
   });
@@ -2395,13 +2997,20 @@ document.getElementById('moreBtn').onclick=e=>{
     +'box-shadow:0 8px 32px rgba(0,0,0,.16);font-size:13px;color:var(--text);line-height:1.8';
   pop.innerHTML='<div style="font-size:15px;font-weight:600;margin-bottom:6px">亡灵数学画板</div>'
     +'<div style="font-size:11.5px;color:var(--text-3);margin-bottom:10px">v1.0</div>'
-    +'<div style="font-size:12px;color:var(--text-2)">'
+    +'<div style="font-size:12px;color:var(--text-2);margin-bottom:12px">'
     +'单指 / 笔：书写<br>'
     +'双指：平移 · 缩放<br>'
     +'双击对象：编辑 · 拖动<br>'
-    +'选中图片后四角可缩放'
-    +'</div>';
+    +'选中图片后四角可缩放<br>'
+    +'套索框选笔迹 → 点「识别」转成公式/文字'
+    +'</div>'
+    +'<button id="aboutRecogCfg" style="width:100%;padding:9px;border-radius:8px;'
+    +'border:1px solid var(--line);background:#fff;color:var(--text-2);'
+    +'font-size:13px;font-family:inherit;cursor:pointer">手写识别设置</button>';
   document.body.appendChild(pop);
+  // 识别设置：填百度智能云的 API Key / Secret Key
+  const cfgBtn=pop.querySelector('#aboutRecogCfg');
+  if(cfgBtn)cfgBtn.onclick=()=>{pop.remove();openRecogSettings();};
   const close=ev=>{
     if(!pop.contains(ev.target)&&ev.target!==e.currentTarget){
       pop.remove();

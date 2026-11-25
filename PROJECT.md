@@ -30,7 +30,7 @@
 
 ### 硬性约束（违反会出事）
 
-1. **所有代码都在 `www/index.html` 一个文件里**（约 220 KB，5250 行）。不要拆文件、不要引入构建工具。
+1. **所有代码都在 `www/index.html` 一个文件里**（约 245 KB，5859 行）。不要拆文件、不要引入构建工具。
 2. **不要自己改版本号文件**。用户明确说过"你不要随便改版本我让你直接覆盖"。`www/` 里不许放版本号。
 3. **只有 git commit 才算一个正式版本**。现在是开发阶段，改动不需要 commit。
 4. 中文注释，风格与现有代码保持一致（紧凑、少空行）。
@@ -462,6 +462,15 @@ function commitStroke(){
    `[backspace]` 渲染成 `.MLK__action`，不含 `MLK__keycap`，DOM 断言时不能用 keycap 选择器。
 
 51. **最右上角的「返回主界面」按钮**：`#backHomeBtn` 放在顶栏 `.topbar` 的末尾（`#moreBtn` 之后），点击与左上角「笔记库」按钮同行为（`showLibrary()`：先 `flushCanvasSave()` 落盘、再 `saveCurrentNote()`、然后 `renderLibrary()` 切到笔记库）。注意 `showLibrary` 里有 flush，直接改 `currentNoteId` 或只切 DOM 会丢内容。
+
+52. **手写识别（框选 → Mathpix → 插入公式/文字）**：工具栏新增 `#recogTool`，套索工具改成「拖出矩形框选笔迹」（不再是平移视图）。`pickStrokesInRect()` 按整笔归属判定（重心在框内或 >60% 点在框内，与 `grabInkUnder` 同一规则，橡皮笔迹不参与）。`strokesToMathpix()` 把点列按选区包围盒归一化到 0..1，输出 `{x:[[...]],y:[[...]]}`（每笔一个内层数组）。
+   请求走 `window.Capacitor.Plugins.CapacitorHttp.post()`（安卓端 `native-bridge.js` 自带该插件，天然绕开跨域），浏览器环境退回 `fetch`。密钥存在 `localStorage` 的 `hm_recog_cfg_v1`，**绝不能写进源码**（APK 可反编译）。入口在「更多 → 手写识别设置」，未配置时点识别会自动弹出。
+   结果用可编辑的确认卡片（`.recog-card`）预览，可在「公式 / 文字」间切换（公式用 math-field，文字用 textarea 装 `latexToReadable()` 的结果），确认后才插入，避免识别错误直接落到画布上。
+
+53. **`.sel-box` 的生命周期有两个坑**：①`finishSelection()` 先把 `selDrag` 置空再调 `updateSelBox()`，而旧实现只认 `selDrag` → 框在"选中完成"的瞬间被隐藏，表现成"框选没生效"。现在 `updateSelBox()` 同时读 `selRectWorld`（世界坐标）并按 `worldToScreen` 重算屏幕位置。②选区框必须在 `redrawAll()` 里跟着重画，否则平移缩放后框仍停在旧位置，和笔迹错位。
+
+54. **「整笔擦除」在矢量重构后一直没实现**：`eraseType`（stroke | precise）只在橡皮面板里被赋值，任何地方都没使用，两种橡皮模式行为完全一样（都是 destination-out 像素擦除）。现在 `commitStroke` 里按 `eraseType==='stroke'` 走 `eraseStrokesAlongPath`：橡皮路径不进入 `strokes`，而是把「点列到橡皮折线距离 <= 橡皮半径+笔迹半宽」的笔整笔删掉（`strokeTouchesPath`，复用 `distPointSeg`）。删除整笔靠 undo 栈兜底可撤销。
+    **交互分工（v2.0 定稿）**：套索 = 双击笔迹选中后可拖动（`hitStrokeAt` + `selectedStrokes`，`activateTool` 切工具时清空）、点图片选图片、拖空白平移；「框选识别」按钮 = 拖方框圈笔迹，松手自动调百度识别（`finishSelection` → `runRecognition`）。两条路各自独立，别再把它们合并。
 
 
 ## 九、给接手者的行为准则

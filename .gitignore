@@ -28,3 +28,6 @@ _collab/edge-profile/
 
 # 开发中间产物（本地保留，不入库）
 _collab/
+
+# 本地打包用的密钥脚本（含 API Key，绝不能提交）
+www/recog-default.js
