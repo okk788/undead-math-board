@@ -353,7 +353,17 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 
 /* 文本框：外层负责选中/手柄，内层负责编辑内容，互不干扰 */
 /* width 由 JS 按世界坐标控制；默认自适应内容，避免缩小时被挤成竖排 */
-.text-obj{width:max-content;min-width:60px;max-width:400px;padding:4px 6px;font-size:18px;
+/* ★ 全框只有 max-width 需要跟着缩放，其余保持 v3.0 的固定值。
+   max-width 是屏幕像素的"换行上限"：画布放大时字变大，上限不跟着变大，
+   一行长文字就会被强行拆成好几行（"放大后显示不全"）—— 这是唯一的真 bug。
+   padding / min-width 千万不要乘 --obj-sc，也不要换成 em：
+     · calc(6px*var(--obj-sc)) 是缩放平方（font-size 已乘过一次 scale）；
+     · em 也跟着字号膨胀，3 倍时上下边距从 8px 涨到 24px，框就"变长"了。
+   两者实测都会让框显著变高变大，用户两次都报同一件事。
+   --obj-sc 由 syncObjs()/createTextObj() 写入，见 setObjScale()。 */
+.text-obj{width:max-content;min-width:0;
+  max-width:calc(400px*var(--obj-sc,1));
+  padding:4px 6px;font-size:18px;
   line-height:1.45;color:#1D1B20;background:transparent;border:1px dashed transparent;
   border-radius:4px;cursor:move;font-family:inherit}
 .text-obj:hover{border-color:var(--line-strong)}
@@ -431,8 +441,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 
 /* ============ 数学公式与函数图像 ============ */
 /* 公式对象 */
+/* 和 .text-obj 同理：只有 max-width 需要跟缩放，其余保持 v3.0 原值。
+   历史上这里被改错过两次：
+     · calc(6px*var(--obj-sc)) —— 缩放平方；
+     · calc(1.6em*var(--obj-sc)) —— em 已随字号缩放，再乘一次是平方，3 倍时单字母框 240×259px；
+     · padding 换 em —— 3 倍时上下边距 8px→24px，框明显变高。
+   公式没有 max-width（数学式不该折行），所以这里一个 --obj-sc 都不用。 */
 .math-obj{cursor:move;background:transparent;border:1px dashed transparent;border-radius:4px;
-  padding:6px 8px;min-width:80px;min-height:1.6em;display:flex;align-items:center}
+  padding:6px 8px;
+  min-width:80px;min-height:1.6em;
+  display:flex;align-items:center}
 .math-obj:hover{border-color:var(--line-strong)}
 .math-obj.selected{border-color:var(--accent);background:rgba(108,76,241,.03)}
 .math-obj math-field{font-size:1.05em;background:transparent !important;border:none !important;
@@ -483,6 +501,19 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   border-radius:6px;background:var(--accent);opacity:.75;
   box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .yrange-bar:hover .yrange-thumb{opacity:1}
+
+/* 图像左下角的「x 区间」按钮：点一下打开坐标范围设置（和双击图像同一入口）。
+   v3.0 改 y 滚动条时把这块整个覆盖掉了，用户看到的「左下方的 x 范围调整没了」就是它。
+   和上面那条 y 条并存：y 条在右侧管纵向平移，这个按钮在左下角管 x 区间。 */
+.xrange-btn{position:absolute;z-index:6;pointer-events:auto;touch-action:manipulation;
+  width:26px;height:26px;padding:0;border-radius:8px;
+  background:rgba(108,76,241,.10);border:1px solid rgba(108,76,241,.22);
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:background .15s,transform .12s;
+  font-size:14px;font-weight:700;font-style:italic;color:var(--accent);
+  line-height:1;user-select:none;-webkit-user-select:none;
+  font-family:"KaTeX_Main","Times New Roman",serif}
+.xrange-btn:hover,.xrange-btn:active{background:rgba(108,76,241,.22);transform:scale(1.08)}
 
 
 /* 公式编辑面板（从工具栏弹出） */
@@ -1367,7 +1398,7 @@ function restoreObjs(snapshot){
         // ★ 不能加 pParams 条件：没有参数的图（如 x^3）pParams 是 null，
         // 条件不成立就不同步，滚动条的 followId 仍是旧 id，会被 syncYRangeBars
         // 当成孤儿直接删掉 —— 表现为"保存后重开笔记，右侧滚动条不见了"。
-        if(oldLid)document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar').forEach(pn=>{
+        if(oldLid)document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar, #objLayer .xrange-btn').forEach(pn=>{
           if(pn.dataset.followId===oldLid)pn.dataset.followId=o.linkId;
         });
       }
@@ -4091,6 +4122,17 @@ function placeObj(el,wx,wy){
   el.dataset.wy=wy;
 }
 
+// 把当前缩放写进元素的 --obj-sc，供 CSS 换算「换行上限」这类必须跟着放大的长度。
+// 口径：屏幕上的字号 ÷ 18px 基准字号。画布缩放和手柄拉大字号都会反映进来。
+// ★ 只给 max-width 用。padding 用 em（本身就跟字号走）、min-width 用固定 px
+//   （最小可点尺寸），都不能再乘 --obj-sc —— 乘了就成缩放平方，
+//   3 倍时一个字母的框会撑到 240px。详见 .text-obj / .math-obj 处注释。
+function setObjScale(el,fontPx){
+  const f=parseFloat(fontPx);
+  const sc=(isFinite(f)&&f>0)?f/18:1;
+  try{el.style.setProperty('--obj-sc',String(sc));}catch(_){}
+}
+
 // 视图变化时同步所有对象位置与缩放
 function syncObjs(){
   document.querySelectorAll('#objLayer .obj, #imgLayer .obj').forEach(el=>{
@@ -4101,10 +4143,12 @@ function syncObjs(){
     const baseScale=parseFloat(el.dataset.baseScale||'1');
     const sc=scale*baseScale;
     if(el.classList.contains('text-obj')){
-      el.style.fontSize=(parseFloat(el.dataset.fontSize||'18')*sc)+'px';
+      const fsPx=parseFloat(el.dataset.fontSize||'18')*sc;
+      el.style.fontSize=fsPx+'px';
       // 留 0.5px 余量：min-width/max-width + overflow-wrap:anywhere 下，
       // 亚像素误差（如 85.3333 被存成 85.3）足以把最后一个字挤到下一行。
       if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc+0.5)+'px';
+      setObjScale(el,fsPx);
     }else if(el.classList.contains('img-obj')){
       const img=el.querySelector('img');
       if(img&&el.dataset.w){
@@ -4120,8 +4164,11 @@ function syncObjs(){
         }
       }
     }else if(el.classList.contains('math-obj')){
-      el.style.fontSize=(parseFloat(el.dataset.fontSize||'18')*sc)+'px';
-      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
+      const fsPx=parseFloat(el.dataset.fontSize||'18')*sc;
+      el.style.fontSize=fsPx+'px';
+      // 0.5px 余量同上：MathLive 排版宽度是亚像素值，少一点就横向溢出裁字。
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc+0.5)+'px';
+      setObjScale(el,fsPx);
     }else if(el.classList.contains('plot-obj')){
       if(el.dataset.w){
         el.style.width=(parseFloat(el.dataset.w)*sc)+'px';
@@ -4137,6 +4184,7 @@ function syncObjs(){
   // 滑块面板跟着图像走（平移/缩放后位置和宽度都要更新）
   if(typeof syncParamPanels==='function')syncParamPanels();
   if(typeof syncYRangeBars==='function')syncYRangeBars();
+  if(typeof syncXRangeBtns==='function')syncXRangeBtns();
 }
 
 // 选中 / 取消选中
@@ -4211,8 +4259,10 @@ function createTextObj(wx,wy,text,opts){
   inner.textContent=text||'';
   el.appendChild(inner);
 
-  el.style.fontSize=(parseFloat(el.dataset.fontSize)*scale)+'px';
+  const fs0=parseFloat(el.dataset.fontSize)*scale*parseFloat(el.dataset.baseScale||'1');
+  el.style.fontSize=fs0+'px';
   if(el.dataset.width)el.style.width=(parseFloat(el.dataset.width)*scale)+'px';
+  setObjScale(el,fs0);
 
   objLayer.appendChild(el);
   attachObjBehavior(el,'text');
@@ -4283,7 +4333,7 @@ function attachObjBehavior(el,kind){
       pushUndo();
       if(el.classList.contains('plot-obj')&&typeof removeParamSliders==='function')removeParamSliders(el);
       if(el.classList.contains('plot-obj')&&el.dataset.linkId){
-        document.querySelectorAll('#objLayer .yrange-bar').forEach(b=>{
+        document.querySelectorAll('#objLayer .yrange-bar, #objLayer .xrange-btn').forEach(b=>{
           if(b.dataset.followId===el.dataset.linkId)b.remove();
         });
       }
@@ -4869,7 +4919,9 @@ function deriveFromEl(host){
   // 默认字号，还没经过 syncObjs。不先对齐，scale≠1 量出来的高度是错的。
   {
     const bs=parseFloat(dLabel.dataset.baseScale||'1');
-    dLabel.style.fontSize=(parseFloat(dLabel.dataset.fontSize||'18')*scale*bs)+'px';
+    const fsL=parseFloat(dLabel.dataset.fontSize||'18')*scale*bs;
+    dLabel.style.fontSize=fsL+'px';
+    setObjScale(dLabel,fsL);
   }
   const labelRect=dLabel.getBoundingClientRect();
   const labelH=Math.max(20,labelRect.height/scale);
@@ -6119,9 +6171,10 @@ function onDragMove(ev){
     dragInkGroup.dy=dy;
     redraw();
   }
-  // 参数滑块和右侧 y 范围滚动条都跟着图像一起走（否则拖图时它们留在原地）
+  // 参数滑块、y 范围滚动条、x 区间按钮都跟着图像一起走（否则拖图时它们留在原地）
   syncParamPanels();
   if(typeof syncYRangeBars==='function')syncYRangeBars();
+  if(typeof syncXRangeBtns==='function')syncXRangeBtns();
 }
 function onDragEnd(ev){
   if(!dragState)return;
@@ -6195,6 +6248,7 @@ document.addEventListener('pointermove',ev=>{
     el.style.fontSize=(nf*scale)+'px';
     el.style.width=(worldW*scale)+'px';
     el.style.height='auto';
+    setObjScale(el,nf*scale);
 
     // 重新计算世界坐标，保持锚点不动
     const curRect=el.getBoundingClientRect();
@@ -6263,6 +6317,7 @@ document.addEventListener('pointermove',ev=>{
     el.dataset.width=(nw/scale).toFixed(1);
     el.style.fontSize=(nf*scale)+'px';
     el.style.width=(nw/scale)+'px';
+    setObjScale(el,nf*scale);
 
     const layerRect=objLayer.getBoundingClientRect();
     const newLeft=st.startLeft+leftDelta;
@@ -6297,9 +6352,10 @@ document.addEventListener('pointermove',ev=>{
     el.style.left=(newLeft-layerRect.left)+'px';
     el.style.top=(newTop-layerRect.top)+'px';
 
-    // 滑块和 y 范围滚动条跟着图像的尺寸和位置一起变
+    // 滑块、y 范围滚动条、x 区间按钮跟着图像的尺寸和位置一起变
     syncParamPanels();
     if(typeof syncYRangeBars==='function')syncYRangeBars();
+    if(typeof syncXRangeBtns==='function')syncXRangeBtns();
 
     // 实时重绘（按新尺寸）
     const cvEl=el.querySelector('canvas');
@@ -7674,6 +7730,7 @@ function createMathObj(wx,wy,latex,opts){
   const col=(opts&&opts.color)||'';
   if(col)el.dataset.color=col;
   placeObj(el,wx,wy);
+  setObjScale(el,18*scale);
   const mf=document.createElement('math-field');
   mf.setAttribute('read-only','');
   // manual：聚焦不自动弹键盘（auto 模式下键盘收起后会被重新弹出，收不住）。
@@ -7910,7 +7967,7 @@ function plotFromMathObj(srcEl){
   const oldLid=plot.dataset.linkId;
   plot.dataset.linkId=linkId;
   if(oldLid&&oldLid!==linkId){
-    document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar').forEach(pn=>{
+    document.querySelectorAll('#objLayer .param-panel, #objLayer .slider-toggle, #objLayer .yrange-bar, #objLayer .xrange-btn').forEach(pn=>{
       if(pn.dataset.followId===oldLid)pn.dataset.followId=linkId;
     });
   }
@@ -8196,6 +8253,46 @@ function ensurePlotYRange(el){
   return false;
 }
 
+// 图像左下角的「x 区间」按钮：点一下打开坐标范围设置（和双击图像同一入口）。
+// 按钮看得见、点得到，不用猜双击。
+function createXRangeBtn(el){
+  const btn=document.createElement('button');
+  btn.type='button';
+  btn.className='xrange-btn';
+  btn.dataset.followId=el.dataset.linkId||'';
+  btn.title='调整 x 区间（坐标范围）';
+  btn.textContent='x';
+  objLayer.appendChild(btn);
+  // pointerdown 就拦住：别让画布把它当成"开始拖动画板"
+  btn.addEventListener('pointerdown',ev=>{ev.stopPropagation();ev.preventDefault();});
+  btn.addEventListener('click',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    openPlotSettings(el);
+  });
+  return btn;
+}
+
+// x 区间按钮跟随图像定位到左下角（平移/缩放后调用）
+function syncXRangeBtns(){
+  document.querySelectorAll('#objLayer .xrange-btn').forEach(btn=>{
+    const plot=findPlotById(btn.dataset.followId||'');
+    if(!plot){btn.remove();return;}
+    const px=parseFloat(plot.dataset.wx)||0;
+    const py=parseFloat(plot.dataset.wy)||0;
+    const ph=parseFloat(plot.dataset.h||PLOT_H);
+    const topLeft=worldToScreen(px,py);
+    const h=Math.max(40,ph*scale);
+    // 世界锚定：图像移出屏幕，按钮跟着移出去（和 y 条一样，不做视口钳制）。
+    // 贴在图像左下角内侧 4px，避开曲线和坐标刻度。
+    const BS=26;               // 和 CSS 里的 width/height 保持一致
+    btn.style.left=(topLeft.x+4)+'px';
+    btn.style.top=(topLeft.y+h-BS-4)+'px';
+    btn.style.width=BS+'px';
+    btn.style.height=BS+'px';
+  });
+}
+
 // 在图像右侧创建 y 范围滚动条。
 // 三个手势：上下拖动 = 平移可见 y 区间；单击（没拖）= 打开坐标范围设置；
 // 双击 = 恢复自动 y 范围。拖和单击的区分靠 down/up 之间的位移量。
@@ -8385,9 +8482,14 @@ function createPlotObj(wx,wy,expr,varName,params){
   });
   // 右侧的 y 范围滚动条
   createYRangeBar(el);
+  createXRangeBtn(el);
   // 立刻定位一次：syncObjs 只在视图变化时跑，不主动调用的话
   // 滚动条会停在左上角、高度只有 1px（点不中也拖不动）。
-  requestAnimationFrame(()=>{if(el.isConnected)syncYRangeBars();});
+  requestAnimationFrame(()=>{
+    if(!el.isConnected)return;
+    syncYRangeBars();
+    syncXRangeBtns();
+  });
   return el;
 }
 

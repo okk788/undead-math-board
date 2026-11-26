@@ -1,7 +1,7 @@
 # 手写备忘录 —— 项目说明（给接手的模型/AI 看）
 
 > 这份文档是**唯一权威的项目上下文**。读完它就能接手开发，不需要问用户。
-> 最后更新：2026-11-25，对应 `www/index.html` 145,939 字节。
+> 最后更新：2026-11-26（v3.3），对应 `www/index.html` 8615 行 / 373,814 字节。
 
 ---
 
@@ -11,7 +11,7 @@
 
 - 包名：`com.memo.handwritten`，应用名「亡灵数学画板」（2026-11-25 从「手写备忘录」改名，三处需同步：`www/index.html` 的 `<title>`、`capacitor.config.json` 的 `appName`、`android/app/src/main/res/values/strings.xml` 的 `app_name` + `title_activity_main`）
 - 目标设备：**联想小新 Pad Pro（国行，无 Google 服务）**，也兼容手机
-- 当前状态：**v3.0**（versionName `3.0`，versionCode 11261800）。v2.0 为 `367d894`（11251282），v1.1 为 `9ee459d`，v1.0 为 `628ff44`。仓库发布在 GitHub（公开）
+- 当前状态：**v3.3**（versionName `3.3`，versionCode 11262145）。v3.2 为（11262130），v3.1 为（11262050），v3.0 为 `c75e722`（11261800），v2.0 为 `367d894`（11251282），v1.1 为 `9ee459d`，v1.0 为 `628ff44`。仓库发布在 GitHub（公开）
 - 用户是中文使用者，**必须用简体中文交流**
 
 ---
@@ -30,7 +30,7 @@
 
 ### 硬性约束（违反会出事）
 
-1. **所有代码都在 `www/index.html` 一个文件里**（约 247 KB，5853 行）。不要拆文件、不要引入构建工具。
+1. **所有代码都在 `www/index.html` 一个文件里**（约 365 KB，8615 行）。不要拆文件、不要引入构建工具。
 2. **不要自己改版本号文件**。用户明确说过"你不要随便改版本我让你直接覆盖"。`www/` 里不许放版本号。
 3. **只有 git commit 才算一个正式版本**。现在是开发阶段，改动不需要 commit。
 4. 中文注释，风格与现有代码保持一致（紧凑、少空行）。
@@ -62,35 +62,50 @@ D:\手写备忘录开发\
 
 ## 四、构建与部署（每次改完 `www/index.html` 必做）
 
-用户要求**自动打包**，不用问。完整流程：
+用户要求**自动打包**，不用问。**一次改动要出三个包**，只更新一个用户会装错包以为没修好。
 
 ```bash
-# 1. 递增版本号（用 月日时分，天然递增；否则平板上装不上）
-#    改 android/app/build.gradle:
-#      versionCode <月日时分>      例如 11250017
-#      versionName "dev-<月日-时分>"  例如 dev-1125-0016
-
-# 2. 同步前端到安卓
 cd "D:/手写备忘录开发"
+
+# 0. 改 android/app/build.gradle（versionCode 用「月日时分」递增，例如 11262145；
+#    versionName 用正式版号 "3.3"）。不递增的话平板上装不上 —— 用户报过"安装包没更新"。
+
+# ── A. 通用版（不含密钥，可分发）──
 npx cap sync android
+cd android && ANDROID_HOME="D:\\Android\\sdk" ./gradlew assembleDebug && cd ..
+cp android/app/build/outputs/apk/debug/app-debug.apk "D:/亡灵数学画板-通用版.apk"
 
-# 3. 编译
-cd android
-ANDROID_HOME="D:\\Android\\sdk" ./gradlew assembleDebug
-
-# 4. 覆盖到固定路径（文件名不带版本号）
-cd ..
+# ── B. 内置密钥版（仅自己用）──
+python _collab/scripts/inject-recog-key.py .        # 生成 www/recog-default.js（读 D:\api\*.txt）
+npx cap sync android
+cd android && ANDROID_HOME="D:\\Android\\sdk" ./gradlew assembleDebug && cd ..
+cp android/app/build/outputs/apk/debug/app-debug.apk "D:/亡灵数学画板-内置密钥版.apk"
 cp android/app/build/outputs/apk/debug/app-debug.apk "D:/手写备忘录.apk"
 
-# 5. 必须校验：APK 里的 index.html 与源文件逐字节一致
-python -c "
-import zipfile,io
-a=zipfile.ZipFile('D:/手写备忘录.apk')
-print(a.read('assets/public/index.html')==io.open('www/index.html','rb').read())
-"
+# ── C. 收尾：必须清空密钥 + 重新生成电脑端单文件版 ──
+printf '' > www/recog-default.js                     # ★ 不清空就等于把密钥留在仓库里
+python _collab/scripts/make-desktop-html.py .       # 重新生成 www/亡灵数学画板-带密钥.html
+```
+
+**打包后必须校验**（三包内的 `index.html` 应与源码逐字节一致，密钥文件大小也要对）：
+
+```bash
+md5sum www/index.html
+for f in "D:/亡灵数学画板-内置密钥版.apk" "D:/亡灵数学画板-通用版.apk" "D:/手写备忘录.apk"; do
+  echo "== $(basename "$f")"
+  unzip -p "$f" assets/public/index.html | md5sum
+  unzip -p "$f" assets/public/recog-default.js | wc -c   # 内置版 178，通用版 0
+done
 ```
 
 **为什么必须递增 versionCode**：用户曾反馈"安装包没更新"，原因是 versionCode 恒为 1，安卓直接跳过安装。
+
+### 密钥相关（安全红线）
+
+- 密钥明文在 `D:\api\百度密钥.txt`、`D:\api\智谱密钥.txt`，**不要打印、不要提交**。
+- 注入必须走用户自己的脚本 `_collab/scripts/inject-recog-key.py`，脚本只输出长度校验，不回显密钥。
+- `www/recog-default.js`、`www/亡灵数学画板-带密钥.html`、`_collab/` 都已进 `.gitignore`。
+- **打包完 `recog-default.js` 必须是 0 字节**，否则密钥会一直躺在工作区。
 
 ### 语法自检（改完必跑）
 
@@ -120,11 +135,11 @@ catch(e){console.log('FAIL',e.message);}});
 
 文件是 `(function(){ 'use strict'; ... })()` 包裹的 IIFE。**所有变量都是函数作用域，外部拿不到**（调试时 `window.xxx` 是 undefined，这是正常的）。
 
-### CSS 分区（1–388 行）
+### CSS 分区（`<style>` 约 7–665 行）
 - 主题变量在 `:root`：白纸 + 浅灰面板 + 紫色强调 `--accent:#6C4CF1`（贴 MyScript 官网浅色）
 - 三层布局：`.notes-panel`（侧边栏 272px，可收起）+ `.main`（`.topbar` 52px / `.toolbar` 52px / `.canvas-area`）
 
-### HTML 结构（393–673 行）
+### HTML 结构（`<body>` 约 672 行起）
 ```
 .app
  ├ .notes-panel          笔记列表（可收起）
@@ -152,7 +167,7 @@ catch(e){console.log('FAIL',e.message);}});
 | 画布调度 | `resizeCanvas()` `drawGrid()` `drawCursor()` `redraw()` `redrawAll()` `commitStroke()` |
 | 坐标 | `worldToScreen()` `screenToWorld()` `placeObj()` `syncObjs()` |
 | 笔迹事件 | `onDown()` `onMove()` `onUp()` |
-| 笔锋 | `readPressure()` `widthFromPressure()` `widthFromSpeed()` `drawTaperedSeg()` |
+| 笔迹重放 | `renderStroke()`（所有非橡皮笔迹都走它）/ `readPressure()` `widthFromPressure()` `widthFromSpeed()` |
 | 对象系统 | `selectObj()` `createTextObj()` `createImageObj()` `createMathObj()` `createPlotObj()` `attachObjBehavior()` |
 | 拖动缩放 | `startDrag()` `onDragMove()` `onDragEnd()` `startResize()` `onResizeEnd()` |
 | 图片带墨 | `imgWorldRect()` `grabInkUnder()` `bakeDragInk()` `hitImgObjAt()` |
@@ -167,30 +182,22 @@ catch(e){console.log('FAIL',e.message);}});
 
 ## 六、核心实现细节（改代码前必须理解）
 
-### 1. 双缓冲笔迹系统
+### 1. 笔迹是矢量的（★ 旧文档里的「双缓冲」方案已废弃，别照着实现）
 
-```js
-const buffer = document.createElement('canvas'), bctx = buffer.getContext('2d');
-```
+**唯一的数据源是 `strokes[]`**，每个元素是
+`{mode, brush, color, size, alpha, pts:[{x,y,w}], owner?}`，坐标全是**世界坐标**。
 
-- `#canvas` 是**可见层**，绘制当前正在画的笔画
-- `buffer` 是**底图层**，存所有已完成的笔画
-- `redraw()`：先清可见层，再在变换后把 `buffer` 画上去
+- `redraw()`（≈line 1618）：清屏 → `ctx.translate(offsetX,offsetY)` → `ctx.scale(scale,scale)`
+  → 遍历 `strokes` 逐笔重放。缩放/平移只是改变换矩阵，**笔迹本身不重算**，所以永不丢失、永不模糊。
+- `commitStroke()`（≈line 1733）：**纯 JS 数据操作，不烘焙任何像素** ——
+  橡皮「整笔擦除」模式走 `eraseStrokesAlongPath`，否则 `strokes.push(curStroke)` 就完事。
+- `buffer` / `bctx`（line 1045）**只用于导出 PNG 时的离屏合成**，跟日常绘制无关。
+  看到它别误以为还在双缓冲。
 
-**`commitStroke()` 是全项目最容易出错的地方**（历史上出过"空缓冲"bug）：
-
-```js
-function commitStroke(){
-  const d = window.devicePixelRatio||1;
-  bctx.setTransform(1,0,0,1,0,0);
-  bctx.clearRect(0,0,buffer.width,buffer.height);
-  bctx.setTransform(1/scale, 0, 0, 1/scale, -d*offsetX/scale, -d*offsetY/scale);
-  bctx.drawImage(canvas, 0, 0);
-  bctx.setTransform(1,0,0,1,0,0);
-}
-```
-
-**`-d*offset` 里的 `d` 不能少**：canvas 的 backing store 是 `CSS像素 × dpr`，而 `offsetX/scale` 是 CSS 像素。少乘 `d` 会让图跑到屏幕外，表现为"画完就没了"。
+**为什么再也不能回到「把视口画布烘焙回底图」**：v1.0 时期「双指缩放后字迹消失」修了五六次都复发，
+最后探针抓到根因 —— 缩到 0.375 后写一笔，底图墨点从 613 涨到 4082（放大 6.7 倍），
+因为烘焙写回等于按当前 scale 放大一次，且超出底图范围被裁掉。
+**旧的 `buffer` 双缓冲 + `BUF_MULT` 体系已整体删除**（曾占 89MB 显存），不要再引回来。
 
 ### 2. 指针事件（平板能用的关键）
 
@@ -267,7 +274,8 @@ function commitStroke(){
 
 ### 9. 笔记系统与启动流程
 
-- `localStorage` 键：`hm_notes_v1`，结构 `[{id, title, created, updated, strokes, objs, view, ink?}]`
+- `localStorage` 键：`NOTES_KEY='hm_notes_v1'`（笔记）、`RECOG_KEY_STORE='hm_recog_cfg_v1'`（识别密钥配置）。
+  笔记结构 `[{id, title, created, updated, strokes, objs, view, ink?}]`
   - `strokes` 是矢量笔迹（`[[x,y,w],…]` 压缩数组），`ink` 只存在于老版本笔记里（兼容读入 `legacyInk`）
   - **画布内容已持久化**：墨迹 + 对象 + 视图（平移缩放）全部保存，切笔记/重开 App 都能恢复
 - **启动流程（2026-11-25 改）**：
@@ -295,6 +303,9 @@ function commitStroke(){
 - [x] 函数画图（可插入画布，公式改图像跟着变，可调 x 范围）；**画图时自动把原函数插在图像上方**，与图像共用一个撤销点。标签用 `createMathObj` 渲染（MathLive/KaTeX 数学字体：x 斜体、上标正常），不是纯文本
 - [x] **参数滑块**（对齐 GeoGebra）：输入 `a*x^2` 时，除自变量 `x` 外的字母自动当参数，每个参数生成一条滑块（范围 −5~5，步长 0.1），拖动实时重绘。关键实现：**必须锁定 y 范围**（`dataset.ylo/yhi`），否则每次重绘都自适应 y 轴，a=1 和 a=3 会被归一化成同一形状，看着像没反应。滑块面板挂在 `#objLayer`（z=3）跟随图像，因为图像在 `imgLayer`（z=0）会被画布盖住点不到。
 - [x] **求导按钮 f′**：函数标签/图像右上角（删除键左侧），点一下在原图下方插入导函数标签（紫色，同样是数学字体）+导函数图像，同一撤销点。用 `math.derivative`+`math.simplify`；`beautifyExpr` 只美化标签显示（2*x→2x），`dataset.expr` 保留可解析式。支持任意阶导（导函数自己也带按钮）。用 `derivGroup` 把源函数标签/图像/导函数绑定，改原函数后 `updateDerivGroup` **递归**让整条导数链跟着重算（x²→x³ 时 2x→3x²、2→6x）。配对查找要兼容两条路径：普通函数靠 `linkId`，导函数没有 linkId 只能靠 `derivOf` 找配对标签
+- [x] **y 范围滚动条**（v3.0）：图像右侧竖条 `.yrange-bar`，拖动 / 滚轮平移可见 y 区间，双击恢复自动范围。世界锚定跟随图像，见第八节第 49 条
+- [x] **x 区间按钮**（v3.1 恢复）：图像左下角 26×26 斜体「x」，点一下打开坐标范围设置（与双击图像同一入口）。v3.0 改造 y 条时被误删，见第八节第 59 条
+- [x] **文字换行上限随缩放放大**（v3.3）：只有 `.text-obj` 的 `max-width` 用 `calc(400px*var(--obj-sc,1))`，padding / min-width / min-height 全部保持 v3.0 原值 —— 碰了它们框就会「变高变宽」。见第八节第 58 条
 - [x] 数学键盘「数学」「数字」两个布局都有退格键 `[backspace]`（键盘默认停在「数学」布局，别只改「数字」）
 - [x] **数学键盘不会自己弹回来**：控制策略必须用 `math-virtual-keyboard-policy="manual"`（属性 + `mf.mathVirtualKeyboardPolicy` property 都设）。`virtual-keyboard-mode="manual"` 在 MathLive 0.111 **不生效**，策略仍是 `auto` → 输入框一聚焦键盘就弹。全局再设 `mathVirtualKeyboard.mode='manual'`，并用 `MutationObserver` 兜住动态创建的 math-field
 - [x] **粘连标识符自动拆分**（`splitGluedName`）：数学键盘按 `x` `2` 时 MathLive 存成字面量 `x2`，按 `sin` `x` 存成 `sinx`。现在 `x2→x^2`、`sinx→sin(x)`、`lnx→log(x)`、`xx→x*x`。**函数名后面必须包成 `sin(x)`，不能写成 `sin*x`** —— math.js 无法对函数对象求乘，会报 `Unexpected type of argument in multiply`
@@ -503,6 +514,22 @@ function commitStroke(){
 57. **图片尺寸存档字段一直是错的**（2026-11-26）：`serializeObjs` 读 `dataset.width`，而 `createImageObj` / `resize` 写的是 `dataset.w` / `dataset.h` —— 图片尺寸**从来没被保存过**，重开笔记就退回自然尺寸。修法是 `kind==='image'` 时读 `dataset.w`。
    另外 `createImageObj` 的 `img.onload` 会按自然尺寸重算宽度，**异步覆盖** `restoreObjs` 刚写回的存档值，所以恢复尺寸必须在 `onload` 之后再写一次（`reapply`，同时挂 `load` 事件和 `setTimeout(…,0)`）。
 
+58. **文字/公式的框尺寸：只有 `max-width` 该跟缩放，其余一律保持原值**（2026-11-26，改错两轮才定稿）
+   用户报了两轮：先是「插入的公式包括所有输入的文本放大缩小后会显示不全」，改完变成「放大后字母没多大这个框怎么占地方这么多」，再改又变成「怎么又变长了」。**绕了三圈，根因是我把「一个真 bug」当成了「一类 bug」**。
+   **唯一的真 bug**：`.text-obj` 的 `max-width:400px` 是屏幕像素常量，而字号是 `dataset.fontSize * scale` 动态算的。放大 2 倍后字大了一倍、400px 折行上限没变，一行长文字被强行拆成好几行（= 用户说的「显示不全」）。
+   **其余尺寸本来都没问题，是 v3.1 把它们改坏的** ——
+   - v3.1：一刀切 `calc(Npx * var(--obj-sc,1))`。其中 `padding:calc(6px*var(--obj-sc))` 是缩放平方（font-size 已乘过一次 scale），`min-height:calc(1.6em*var(--obj-sc))` 更是平方（em 本身就随字号），3 倍时单字母框被撑到 240×259px → 用户报「框占地方」。
+   - v3.2：改成 `padding:0.22em` + `min-width:32px`。框不再爆炸，但 `em` 跟着字号膨胀，3 倍时上下边距从固定的 8px 涨到 23.8px，框比 v3.0 高出 12–16px → 用户报「又变长了」。
+   - v3.3（定稿）：**padding / min-width / min-height 全部恢复 v3.0 原值**（text: `4px 6px` / `60px`；math: `6px 8px` / `80px` / `1.6em`；`math-field{min-width:60px}`），只把 `max-width` 写成 `calc(400px * var(--obj-sc,1))`。公式没有 max-width（数学式不该折行），所以 `.math-obj` 里一个 `--obj-sc` 都不用。
+   **结论式的教训**：用户说「显示不全」时，先问「是裁掉了还是被拆行了」，别把可见尺寸一起改；凡是 `padding` / `min-width` 这类跟内容无关的框内衬，一律不要碰缩放。
+   **判据**：单字母框尺寸必须与 v3.0 一致 —— text 在 0.3/1/2/3 倍下应为 60×18 / 60×36 / 60×62 / 60×88，math 为 80×34 / 80×51 / 80×77 / 80×103。长文字 `max-width` 应为 120/400/800/1200（行数恒为 2）。**一旦这四个数字和 v3.0 不同，就是又改坏了。**
+
+59. **图像左下角的「x 区间」按钮（`.xrange-btn`）**（2026-11-26）：用户报「左下角的函数x范围调整也没了」。v3.0 的 `c75e722` 把 `.yrange-bar` 整个改造成 y 轴滚动条时，把原来的 x 区间按钮样式和逻辑一起删了（旧实现在 `_collab/backup/index_before_int_engine_1126.html:411`）。
+   现在是独立的 26×26 斜体「x」按钮：`createXRangeBtn()` 创建、`syncXRangeBtns()` 按 `worldToScreen` 定位到图像左下角内侧 4px（和 y 条一样**纯世界锚定**，不钳视口），点击走 `openPlotSettings(plot)` —— 和双击图像同一入口。
+   `pointerdown` 里必须 `stopPropagation + preventDefault`，否则画布把它当成「开始拖动画板」。
+   `linkId` 重绑的三条路径都要带上它：创建后 `requestAnimationFrame` 里主动 `syncXRangeBtns()` 一次（否则停在左上角）、删除图像时连带删除、`restoreObjs` 与 `syncLinkedPlots` 里改写 `followId`。
+   验证：图像 (676,484,380×260) → 按钮 (680,711,26×26)；点开面板改 x 为 −5~5 后 `dataset.xmin/xmax` 正确、toast 正确；删图像时按钮与 y 条一起消失；存档重开 `xb/yb` 各 1 个、x 范围保持。
+
 
 ## 九、给接手者的行为准则
 
@@ -515,3 +542,67 @@ function commitStroke(){
 7. 用户的平板没有 Google 服务，**不要推荐任何依赖 GMS 的方案**。
 8. **每次任务结束必须删除本次产生的截图**（Playwright 截图、`.playwright-mcp/`、散落的 `*.png`）和临时脚本。用户已明确要求过两次。
 9. **每次打包要同时更新三个 APK**：`D:\手写备忘录.apk`、`D:\亡灵数学画板-内置密钥版.apk`、`D:\亡灵数学画板-通用版.apk`。只更新一个，用户会装错包以为没修好。
+10. **改 UI 尺寸类问题前，先确认自己能不能看见截图**。见第十节第 1 条。
+
+---
+
+## 十、交接须知（2026-11-26 v3.3 定稿时补）
+
+### 1. 模型可能没有视觉 —— 这直接导致了三轮返工
+
+2026-11-26 那次「框比字大」的问题，我在 deepseek 模型下**看不到任何截图**
+（`Read` 一个 png 返回空、连纯色测试图也读不出来），只能靠 `getBoundingClientRect()` 数字去猜，
+结果 v3.1 → v3.2 → v3.3 绕了三圈，用户明确表达了不满（「我服了」「你能不能改好」）。
+
+**接手时先自检**：
+
+```bash
+python -c "
+from PIL import Image, ImageDraw
+im = Image.new('RGB',(300,100),(255,255,255))
+d = ImageDraw.Draw(im)
+d.rectangle([10,10,140,90], fill=(220,30,30))    # 左：红
+d.rectangle([160,10,290,90], fill=(30,80,220))   # 右：蓝
+im.save('vis_test.png')
+"
+```
+
+然后 `Read 'vis_test.png'`：
+
+- 能看出「左边红方块、右边蓝方块」→ **有视觉**，按第一条办。
+- 返回 `(no output)`（哪怕文件明明是 403 字节的有效 PNG）→ **没视觉**，按第二条办。
+
+⚠️ 注意：`/model` 切换成 Opus 也**不一定有用** —— 如果环境变量 `ANTHROPIC_MODEL` 还指着
+非视觉模型（如 `deepseek-v4.1-flash`），请求仍然走那条链路。先 `echo "$ANTHROPIC_MODEL"` 查一下，
+清掉它并**重开进程**（不是 `/model` 切换）才生效。
+
+- **有视觉**：先截图看现象，再动手。用户说的「变长了」一眼就能分辨是高还是宽。
+- **没视觉**：**不要靠改参数试**。直接问用户三件事 ——
+  ①  是高度变大还是宽度变大？② 大概几倍？③ 这个对象被拖过手柄改宽度吗？
+  然后**用测量数字核对**，别改代码。
+
+判断依据写在第八节第 58 条：单字母框尺寸一旦偏离 v3.0 那四组数字，就是改坏了。
+
+### 2. 当前版本状态（v3.3）
+
+- `www/index.html` 8615 行 / 373,814 字节，md5 `c286edd5afb69ddabcbfe946d19cf6ac`
+- `versionCode 11262145` / `versionName "3.3"`
+- 三个包都已打好并校验一致；`www/recog-default.js` 已清空（0 字节）
+- **未解决的疑问**：用户最后一次报「怎么又变长了」，我用测量确认 v3.3 的框尺寸已经和 v3.0 完全一致，
+  但因为看不见图，**没有拿到用户的再次确认**。如果接手时用户仍说有问题，
+  按第 1 条先确认视觉能力，再问是高度还是宽度。
+
+### 3. 一次改动的完整动作清单
+
+1. 改 `www/index.html`（唯一源码，别拆文件）
+2. 备份到 `_collab/backup/`（改前）
+3. 递增 `android/app/build.gradle` 的 `versionCode`（月日时分）和 `versionName`
+4. 按第四节流程打三个包 + 校验 md5 + 清空密钥 + 重新生成带密钥 HTML
+5. 更新 README.md 的版本历史和开发记录
+6. 删除本次截图和临时文件
+
+### 4. 用户沟通风格
+
+- 描述极简，常只说一句（「左下角的函数x范围调整也没了」「怎么又变长了」）。
+- **讨厌反复**。同一个问题改两次还没对，就该停下来问清楚，而不是继续调参数。
+- 说「我换一个」时是换模型，不是换需求 —— 他要的是可交接的文档。

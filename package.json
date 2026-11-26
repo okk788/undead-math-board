@@ -16,6 +16,7 @@
     "mathlive": "^0.111.4"
   },
   "devDependencies": {
+    "acorn": "^8.19.0",
     "typescript": "^7.0.2"
   },
   "type": "module"
