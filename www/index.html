@@ -361,7 +361,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
      · em 也跟着字号膨胀，3 倍时上下边距从 8px 涨到 24px，框就"变长"了。
    两者实测都会让框显著变高变大，用户两次都报同一件事。
    --obj-sc 由 syncObjs()/createTextObj() 写入，见 setObjScale()。 */
-.text-obj{width:max-content;min-width:0;
+.text-obj{box-sizing:border-box;width:max-content;min-width:1em;
   max-width:calc(400px*var(--obj-sc,1));
   padding:4px 6px;font-size:18px;
   line-height:1.45;color:#1D1B20;background:transparent;border:1px dashed transparent;
@@ -447,15 +447,15 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
      · calc(1.6em*var(--obj-sc)) —— em 已随字号缩放，再乘一次是平方，3 倍时单字母框 240×259px；
      · padding 换 em —— 3 倍时上下边距 8px→24px，框明显变高。
    公式没有 max-width（数学式不该折行），所以这里一个 --obj-sc 都不用。 */
-.math-obj{cursor:move;background:transparent;border:1px dashed transparent;border-radius:4px;
+.math-obj{box-sizing:border-box;cursor:move;background:transparent;border:1px dashed transparent;border-radius:4px;
   padding:6px 8px;
-  min-width:80px;min-height:1.6em;
+  min-width:1em;min-height:1.6em;
   display:flex;align-items:center}
 .math-obj:hover{border-color:var(--line-strong)}
 .math-obj.selected{border-color:var(--accent);background:rgba(108,76,241,.03)}
 .math-obj math-field{font-size:1.05em;background:transparent !important;border:none !important;
   outline:none !important;box-shadow:none !important;--caret-color:var(--accent);
-  pointer-events:none;min-width:60px;
+  pointer-events:none;min-width:0;
   --contains-highlight-background-color:transparent;
   --highlight-text-color:inherit}
 .math-obj.editing{border-color:var(--accent);background:rgba(108,76,241,.04)}
@@ -4145,9 +4145,9 @@ function syncObjs(){
     if(el.classList.contains('text-obj')){
       const fsPx=parseFloat(el.dataset.fontSize||'18')*sc;
       el.style.fontSize=fsPx+'px';
-      // 留 0.5px 余量：min-width/max-width + overflow-wrap:anywhere 下，
-      // 亚像素误差（如 85.3333 被存成 85.3）足以把最后一个字挤到下一行。
-      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc+0.5)+'px';
+      // +0.5 会让 getBoundingClientRect 读回一圈大一圈，形成累积增长。
+      // min-width:1em 已随字号走，不需要这个余量。
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
       setObjScale(el,fsPx);
     }else if(el.classList.contains('img-obj')){
       const img=el.querySelector('img');
@@ -4167,7 +4167,7 @@ function syncObjs(){
       const fsPx=parseFloat(el.dataset.fontSize||'18')*sc;
       el.style.fontSize=fsPx+'px';
       // 0.5px 余量同上：MathLive 排版宽度是亚像素值，少一点就横向溢出裁字。
-      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc+0.5)+'px';
+      if(el.dataset.width) el.style.width=(parseFloat(el.dataset.width)*sc)+'px';
       setObjScale(el,fsPx);
     }else if(el.classList.contains('plot-obj')){
       if(el.dataset.w){
@@ -4397,14 +4397,9 @@ function attachObjBehavior(el,kind){
       if(!el.classList.contains('editing'))return;
       el.classList.remove('editing');
       inner.setAttribute('contenteditable','false');
-      // ★ 只有「手动拉过宽度」的文字才锁宽度。
-      // 以前无条件把当前宽度写进 dataset.width，而 toFixed(1) 会把 85.3333 截成 85.3，
-      // 少掉的 0.03px 配合 overflow-wrap:anywhere 正好把最后一个字挤到下一行
-      // —— 这就是「编辑一次文字就换行」的根因。
+      // box-sizing:border-box 下宽度读写一致，不会循环累积。
       if(el.dataset.manualWidth==='1'){
-        const wpx=el.getBoundingClientRect().width;
-        // 向上取整再留 0.5px 余量，避免亚像素误差导致折行
-        el.dataset.width=(Math.ceil(wpx/scale*10)/10+0.5).toFixed(1);
+        el.dataset.width=(el.getBoundingClientRect().width/scale).toFixed(1);
       }else{
         delete el.dataset.width;
         el.style.width='';
@@ -6240,7 +6235,7 @@ document.addEventListener('pointermove',ev=>{
     const leftDelta=st.pos.includes('l')?(st.startW-nw):0;
     const topDelta=st.pos.includes('t')?(st.startH-st.startH*ratio):0;
 
-    // 统一按「世界坐标」存，样式再换算成屏幕像素（和 syncObjs 一致）
+    // box-sizing:border-box 下 nw 读到的就是存储用的一致宽度，无需扣减。
     const worldW=nw/scale;
     el.dataset.fontSize=nf.toFixed(2);
     el.dataset.manualWidth='1';   // 手动拉过：之后可以锁宽度
