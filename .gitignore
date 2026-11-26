@@ -26,6 +26,10 @@ venv/
 .playwright-mcp/
 _collab/edge-profile/
 
+# 浏览器调试用 Profile（含登录 Cookie，绝不能提交）
+.edge-profile-user/
+.edge-dbg/
+
 # 开发中间产物（本地保留，不入库）
 _collab/
 
