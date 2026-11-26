@@ -11,7 +11,7 @@
 
 - 包名：`com.memo.handwritten`，应用名「亡灵数学画板」（2026-11-25 从「手写备忘录」改名，三处需同步：`www/index.html` 的 `<title>`、`capacitor.config.json` 的 `appName`、`android/app/src/main/res/values/strings.xml` 的 `app_name` + `title_activity_main`）
 - 目标设备：**联想小新 Pad Pro（国行，无 Google 服务）**，也兼容手机
-- 当前状态：**v2.0 已提交**（commit `367d894`，versionName `2.0`，versionCode 11251282）。v1.1 为 `9ee459d`，v1.0 为 `628ff44`。仓库无远程，仅本地保管
+- 当前状态：**v3.0**（versionName `3.0`，versionCode 11261800）。v2.0 为 `367d894`（11251282），v1.1 为 `9ee459d`，v1.0 为 `628ff44`。仓库发布在 GitHub（公开）
 - 用户是中文使用者，**必须用简体中文交流**
 
 ---
@@ -447,9 +447,9 @@ function commitStroke(){
 
 47. **参数滑块可以收起，按钮贴在图像右下角**：`.slider-toggle` 是 26px 的圆形三角按钮，由 `createParamSliders` 创建、`syncParamPanels` 统一定位（和滑块同一套 `worldToScreen`，所以平移缩放自动跟随），收起状态记在图像元素的 `dataset.slidersCollapsed` 上。折叠时只把 `.param-panel` 设成 `display:none`，不删除，参数值不会丢。清理路径（`removeParamSliders`、两处改写 `followId` 的地方）都要同时处理 `.slider-toggle`，否则会留下孤儿按钮。
 
-48. **导函数图和参数滑块都要整块留在可视区内**：导函数图默认排在原图下方（`+PLOT_H+60`），原图靠下时会直接掉出画布底边（实测导函数图 y 到 979、画布底边只有 795），连它自己的滑块和收起按钮都看不见也点不到。
+48. **导函数图要整块留在可视区内（参数滑块不钳制，见 55 条）**：导函数图默认排在原图下方（`+PLOT_H+60`），原图靠下时会直接掉出画布底边（实测导函数图 y 到 979、画布底边只有 795），连它自己的滑块和收起按钮都看不见也点不到。
    修法：求导时先用 `clampWorldToViewport` 判断是否越界，越界就改放到原图右侧，右侧也放不下再钳回视口内。
-   滑块面板同理：`syncParamPanels` 里按整组面板的总高度算起点，总高超出画布底边时整体上移到刚好贴住底边（`maxTop = wrapH - 8 - totalH`）。
+   **滑块面板曾经也用同样的钳制（超出底边就整体上移到 `maxTop = wrapH - 8 - totalH`），这个做法已废弃** —— 见第 55 条。
    注意 `.slider-toggle` 本身也定位在图像右下角外侧，检查可视性时要把按钮高度算进去。
 
 49. **图像右侧的 y 范围滚动条**：`.yrange-bar`（10px 宽，贴图像右侧外沿 6px，贴边出界时收进内侧）由 `createYRangeBar` 创建、`syncYRangeBars` 定位，拖动 / 滚轮平移可见的 y 区间，双击恢复自动范围。做法是同时改 `dataset.ylo/yhi`（当前窗口）和 `dataset.yoff`（累计平移量，滑块位置靠它算），再 `redrawPlotCanvas` 重绘。
@@ -471,10 +471,37 @@ function commitStroke(){
    结果用可编辑确认卡片（`.recog-card`）预览，可在「公式 / 文字」间切换，确认后才插入。未配置密钥或识别失败时自动退回 `insertEditableFormulaAtSelection()`（放一个空的可编辑公式框），保证不会卡死。
    ⚠️ 百度该接口官方标注「已停止更新且即将下线」，保留离线兜底就是为了防这个。
 
+52b. **手写识别改成智谱 GLM-4V-Flash 优先（v2.0，2026-11-26）**：百度公式接口识别质量差，且只出公式、不出文字。现在 `runRecognition()` 先看 `cfg.zhipuKey`：
+   - 有智谱 Key → `zhipuOcr()` 调 `https://open.bigmodel.cn/api/paas/v4/chat/completions`（OpenAI 兼容，`model:'glm-4v-flash'`，`Authorization: Bearer <key>`），图片走 `image_url` 的 `data:image/png;base64,...`。Prompt 要求模型：公式用 `$$…$$` 包 LaTeX、普通文字原样、保持分行、潦草也按最可能读法给。
+   - 没智谱 Key 才退回百度（`baiduFormula`）。
+   - 401/403 时提示「智谱 Key 无效或已过期，去「更多 → 手写识别设置」换一个」，不是只甩 HTTP 码。
+
+   `splitMixedContent()` 把模型输出切成 `[{type:'text'|'math', value}]`（兼容 `\[…\]`、`\(…\)`、`$$…$$` 三种公式标记），`showRecogCard(parts, anchor)` 按段渲染：每段一个「文字/公式」下拉 + 可编辑框（公式段是真 `math-field`）+「删掉这段」。插入时**纵向重排三次**（`syncObjs` → `relayout` → `rAF` → 120ms → 400ms）：MathLive 排版是异步的，刚建出来的高度偏小，不重排会让含 `\int`/`\frac` 的段压住下一段。CSS 类 `.rc-parts/.rc-part/.rc-part-bar/.rc-part-del/.rc-part-box/.rc-field/.rc-tag`。
+
+   设置面板 `openRecogSettings()` 有「智谱 API Key」+「百度 API Key/Secret Key」两组。`recogCfgSet()` 改成**合并写入**（只改传入字段），否则保存百度会冲掉智谱。百度两项必须成对填，只填一个直接拦住。
+
+   ⚠️ `httpRequest()` 的原生分支（CapacitorHttp）以前只处理 `form`，把 `body` 丢了 —— 安卓上 JSON 请求体会发空。现已补 `else if(body!=null) opts.data=body`。
+
+   密钥注入：`_collab/scripts/inject-recog-key.py` 读 `D:pi\智谱密钥.txt`（整份即 key）和 `D:pi\百度密钥.txt`，有哪个带哪个。电脑端单文件版改用 `_collab/scripts/make-desktop-html.py` 生成（把 `<script src="recog-default.js">` 内联成 `window.RECOG_DEFAULT_CFG={...}`）。
+
 53. **`.sel-box` 的生命周期有两个坑**：①`finishSelection()` 先把 `selDrag` 置空再调 `updateSelBox()`，而旧实现只认 `selDrag` → 框在"选中完成"的瞬间被隐藏，表现成"框选没生效"。现在 `updateSelBox()` 同时读 `selRectWorld`（世界坐标）并按 `worldToScreen` 重算屏幕位置。②选区框必须在 `redrawAll()` 里跟着重画，否则平移缩放后框仍停在旧位置，和笔迹错位。
 
 54. **「整笔擦除」在矢量重构后一直没实现**：`eraseType`（stroke | precise）只在橡皮面板里被赋值，任何地方都没使用，两种橡皮模式行为完全一样（都是 destination-out 像素擦除）。现在 `commitStroke` 里按 `eraseType==='stroke'` 走 `eraseStrokesAlongPath`：橡皮路径不进入 `strokes`，而是把「点列到橡皮折线距离 <= 橡皮半径+笔迹半宽」的笔整笔删掉（`strokeTouchesPath`，复用 `distPointSeg`）。删除整笔靠 undo 栈兜底可撤销。
     **交互分工（v2.0 定稿）**：套索 = 双击笔迹选中后可拖动（`hitStrokeAt` + `selectedStrokes`，`activateTool` 切工具时清空）、点图片选图片、拖空白平移；「框选识别」按钮 = 拖方框圈笔迹，松手自动调百度识别（`finishSelection` → `runRecognition`）。两条路各自独立，别再把它们合并。
+
+55. **参数滑块绝对不能做视口钳制**（和 49 条的滚动条是同一个病）：`syncParamPanels` 原来会把整组面板"压"进画布底边 —— 算出 `maxTop = wrapH - 8 - totalH`，`startTop > maxTop` 就整体上移。后果是**平移画布时图像动了、滑块却钉在屏幕边缘不动**，用户描述为"划屏幕滑块卡在边缘"，和之前 `.yrange-bar` 卡边缘一模一样。
+   修法：直接 `let accTop = base.y;`，完全按 `worldToScreen` 世界锚定，图像跑出屏幕滑块就跟着跑出去。
+   判断依据：平移后 `plot.getBoundingClientRect().bottom` 与第一个 `.param-panel` 的 `top` 应始终相差约 6px×scale；若面板被钳住，这个差值会随平移不断变大。
+   **凡是"跟着画布对象走"的悬浮 UI（滑块、滚动条、收起按钮），一律世界锚定，不得钳进视口。** 只有"插入时一次性定位"的东西（函数图像、导函数图）才用 `clampWorldToViewport`。
+
+56. **图片带墨必须是「落笔时归属」，不能按位置临时判定**（2026-11-26）：`grabInkUnder` 原来在**拖动开始时**按当前位置判断 —— "笔迹重心落在图片矩形内" 或 "超过 60% 的点在矩形内" 就整笔归图片。结果：把图片拖到已写好的笔记上方，那些笔记的重心恰好落进图片范围，**整块被吸走**，用户描述为"笔记附着到图片上"。
+   修法：`st.owner` 记录落笔瞬间压在哪张图片上（`markDrawHit` 在 `onDrawStart` 里取 `hitImgObjAt`，`commitStroke` 写进 `curStroke.owner`）；`grabInkUnder` 只收 `st.owner === 图片.ownerId` 的笔迹。图片用 `dataset.ownerId`（`im1`、`im2`…）身份，拖动/重绘都不变。
+   **归属必须持久化**：笔迹存 `{o:ownerId}`，图片存 `ownerId`，否则重开笔记归属全断。恢复时还要把 `imgOwnerSeq` 推到已用 id 之后，否则新图会生成重复 id 把别人的墨认走。
+   三个易错点：① 橡皮不参与归属；② 函数图像（`plot-obj`）不参与带墨，只有 `img-obj`；③ 老存档没有 `o` 字段 → `owner` 为 `undefined` → 永不跟随图片，这是安全的方向。
+   验证方法：在图片外写字 → 存盘看 `strokes[i].o` 应为缺失；在图片内写字 → 应为 `im5`；再拖图，前者坐标不变、后者跟着走。
+
+57. **图片尺寸存档字段一直是错的**（2026-11-26）：`serializeObjs` 读 `dataset.width`，而 `createImageObj` / `resize` 写的是 `dataset.w` / `dataset.h` —— 图片尺寸**从来没被保存过**，重开笔记就退回自然尺寸。修法是 `kind==='image'` 时读 `dataset.w`。
+   另外 `createImageObj` 的 `img.onload` 会按自然尺寸重算宽度，**异步覆盖** `restoreObjs` 刚写回的存档值，所以恢复尺寸必须在 `onload` 之后再写一次（`reapply`，同时挂 `load` 事件和 `setTimeout(…,0)`）。
 
 
 ## 九、给接手者的行为准则
@@ -486,3 +513,5 @@ function commitStroke(){
 5. **不要自作主张加功能**。用户说过"不要乱加笔按照官网来"。
 6. 改动前备份到 `_collab/backup/`，改完整理清理（移除调试探针、临时文件）。
 7. 用户的平板没有 Google 服务，**不要推荐任何依赖 GMS 的方案**。
+8. **每次任务结束必须删除本次产生的截图**（Playwright 截图、`.playwright-mcp/`、散落的 `*.png`）和临时脚本。用户已明确要求过两次。
+9. **每次打包要同时更新三个 APK**：`D:\手写备忘录.apk`、`D:\亡灵数学画板-内置密钥版.apk`、`D:\亡灵数学画板-通用版.apk`。只更新一个，用户会装错包以为没修好。

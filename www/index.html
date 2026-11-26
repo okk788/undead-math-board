@@ -68,11 +68,16 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
 .lib-new svg{width:16px;height:16px;stroke:#fff;fill:none;stroke-width:2.4;
   stroke-linecap:round;stroke-linejoin:round}
 
+/* 滚动条统一成同一种样式：安卓 WebView 不给 ::-webkit-scrollbar 设尺寸时
+   默认滚动条会完全不显示，用户以为内容不能滚（踩过）。 */
 .lib-body{flex:1;overflow-y:auto;padding:20px;
+  scrollbar-width:thin;scrollbar-color:#C9C9CF transparent;
   padding-left:calc(20px + env(safe-area-inset-left,0px));
   padding-right:calc(20px + env(safe-area-inset-right,0px))}
 .lib-body::-webkit-scrollbar{width:6px}
-.lib-body::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.lib-body::-webkit-scrollbar-track{background:transparent}
+.lib-body::-webkit-scrollbar-thumb{background:#C9C9CF;border-radius:3px;min-height:32px}
+.lib-body::-webkit-scrollbar-thumb:active{background:#A8A8B0}
 
 /* 卡片：从左上角开始按行排列 */
 .lib-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));
@@ -132,9 +137,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
 .np-search input{flex:1;border:none;background:transparent;outline:none;font-size:13px;color:var(--text);min-width:0}
 .np-search input::placeholder{color:var(--text-3)}
 
-.np-list{flex:1;overflow-y:auto;padding:0 10px 14px}
+.np-list{flex:1;overflow-y:auto;padding:0 10px 14px;
+  scrollbar-width:thin;scrollbar-color:#C9C9CF transparent}
 .np-list::-webkit-scrollbar{width:5px}
-.np-list::-webkit-scrollbar-thumb{background:var(--line-strong);border-radius:3px}
+.np-list::-webkit-scrollbar-track{background:transparent}
+.np-list::-webkit-scrollbar-thumb{background:#C9C9CF;border-radius:3px;min-height:32px}
 .np-group{margin-bottom:6px}
 .np-group-head{display:flex;align-items:center;gap:6px;padding:8px 6px;font-size:12px;
   color:var(--text-3);font-weight:500;cursor:pointer;border-radius:7px}
@@ -230,6 +237,62 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);
 .sub-val{font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);
   padding:2px 8px;border-radius:6px;min-width:30px;text-align:center}
 
+/* ============ 公式大全 ============ */
+.formula-card{position:absolute;top:calc(100% + 6px);width:min(760px,92vw);
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  box-shadow:var(--shadow-lg);z-index:210;display:none;flex-direction:column;
+  max-height:calc(100vh - 130px);overflow:hidden}
+.formula-card.show{display:flex}
+.fb-head{display:flex;align-items:center;gap:10px;padding:13px 16px 11px;
+  border-bottom:1px solid var(--line);flex-shrink:0}
+.fb-head h4{margin:0;font-size:15px;font-weight:600;color:var(--text)}
+.fb-head .fb-sub{font-size:11.5px;color:var(--text-3);flex:1}
+.fb-close{width:28px;height:28px;border-radius:8px;border:none;background:transparent;
+  color:var(--text-3);font-size:19px;line-height:1;cursor:pointer;flex-shrink:0}
+.fb-close:hover{background:var(--panel-alt);color:var(--text)}
+/* 模块标签 */
+.fb-tabs{display:flex;gap:4px;padding:9px 14px;overflow-x:auto;flex-shrink:0;
+  border-bottom:1px solid var(--line);scrollbar-width:none}
+.fb-tabs::-webkit-scrollbar{display:none}
+.fb-tab{padding:7px 14px;border-radius:9px;border:none;background:transparent;
+  color:var(--text-2);font-size:13px;font-family:inherit;cursor:pointer;
+  white-space:nowrap;transition:all .12s;flex-shrink:0}
+.fb-tab:hover{background:var(--panel-alt);color:var(--text)}
+.fb-tab.sel{background:var(--accent-soft);color:var(--accent);font-weight:600}
+/* 内容区 */
+/* touch-action:none + 下面的 JS 手势接管：面板里几乎全是 MathLive 实例，
+   真机上原生滚动经常被吞掉（手指拖不动、只能拨那条细滚动条）。
+   自己接管后拖动跟手、带惯性，和手机列表一样。 */
+.fb-body{flex:1;overflow-y:auto;padding:14px 16px 18px;
+  touch-action:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;
+  scrollbar-width:thin;scrollbar-color:#C9C9CF transparent}
+.fb-body::-webkit-scrollbar{width:6px}
+.fb-body::-webkit-scrollbar-track{background:transparent}
+.fb-body::-webkit-scrollbar-thumb{background:#C9C9CF;border-radius:3px}
+.fb-group{margin-bottom:18px}
+.fb-group:last-child{margin-bottom:0}
+.fb-group h5{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--text-3);
+  letter-spacing:.3px;display:flex;align-items:center;gap:7px}
+.fb-group h5::after{content:'';flex:1;height:1px;background:var(--line)}
+/* 单条公式：左边式子，右边"插入" */
+.fb-item{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;
+  cursor:pointer;transition:background .12s;min-height:40px}
+.fb-item:hover{background:var(--accent-soft)}
+.fb-item:active{background:var(--accent-soft)}
+.fb-item math-field{flex:1;min-width:0;font-size:16px;border:none !important;
+  outline:none !important;background:transparent !important;pointer-events:none;
+  padding:0}
+/* 说明文字：右对齐的灰色小字，占位有限，公式始终是主角 */
+.fb-item .fb-note{font-size:11.5px;color:var(--text-3);flex-shrink:0;max-width:34%;
+  text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fb-item math-field.fb-notemath{flex:0 0 auto;min-width:0;font-size:13px;
+  border:none !important;outline:none !important;background:transparent !important;
+  pointer-events:none;padding:0;opacity:.8}
+.fb-item .fb-use{font-size:11.5px;color:var(--accent);font-weight:600;opacity:0;
+  flex-shrink:0;transition:opacity .12s;white-space:nowrap}
+.fb-item:hover .fb-use{opacity:1}
+.fb-empty{padding:26px 10px;text-align:center;color:var(--text-3);font-size:13px}
+
 /* 色板 */
 .swatches{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:12px}
 .swatch-btn{width:26px;height:26px;border-radius:50%;cursor:pointer;border:2px solid transparent;
@@ -303,15 +366,18 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 /* 编辑中：隐藏缩放手柄和删除按钮，避免干扰输入 */
 .text-obj.editing .obj-handle,
 .text-obj.editing .obj-del{display:none !important}
-/* 公式编辑态：右上角「插入函数图像」按钮（只对公式生效，文字对象不挂）。
-   点它按当前公式画一张函数图像放到公式正下方，不是打开相册。 */
-.math-obj .math-plotbtn{position:absolute;right:-2px;top:-30px;height:24px;
-  padding:0 9px 0 7px;border-radius:12px;background:var(--accent);border:1.5px solid #fff;
+/* 公式编辑态：上方显示「插入函数图像」和「求原函数」两个按钮（只对公式生效，
+   文字对象不挂）。点「插入函数图像」按当前公式画一张图放到公式正下方；
+   点「求原函数」只追加一行积分结果公式，不画图。 */
+.math-obj .math-plotbtn,.math-obj .math-integbtn{position:absolute;top:-30px;height:24px;
+  padding:0 9px 0 7px;border-radius:12px;border:1.5px solid #fff;
   color:#fff;display:none;align-items:center;gap:4px;cursor:pointer;z-index:7;
   font-size:11.5px;font-family:inherit;line-height:1;white-space:nowrap;
   box-shadow:0 2px 8px rgba(0,0,0,.28);touch-action:none}
-.math-obj.editing .math-plotbtn{display:flex}
-.math-obj .math-plotbtn svg{width:12px;height:12px;stroke:#fff;fill:none;
+.math-obj .math-plotbtn{right:-2px;background:var(--accent)}
+.math-obj .math-integbtn{right:104px;background:#1E88E5}
+.math-obj.editing .math-plotbtn,.math-obj.editing .math-integbtn{display:flex}
+.math-obj .math-plotbtn svg,.math-obj .math-integbtn svg{width:12px;height:12px;stroke:#fff;fill:none;
   stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
 /* 图片对象：放在画笔层下方，这样可以用画笔在上面标注 */
@@ -405,14 +471,16 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .slider-toggle:hover{border-color:var(--accent);background:var(--accent-soft)}
 .slider-toggle svg{width:10px;height:10px;transition:transform .18s ease}
 .slider-toggle.collapsed svg{transform:rotate(-90deg)}
-/* 图像右侧的 y 范围滚动条：上下拖动平移可见的 y 区间 */
-.yrange-bar{position:absolute;z-index:4;pointer-events:auto;touch-action:none;
-  width:10px;border-radius:5px;background:rgba(108,76,241,.10);
+/* 图像右侧的 y 范围滚动条：上下拖动平移可见的 y 区间。
+   手势分工：拖动 = 平移 y 轴；单击（没拖）= 打开坐标范围设置；
+   双击 = 恢复自动 y 范围。手机上加宽到 14px，手指好命中。 */
+.yrange-bar{position:absolute;z-index:6;pointer-events:auto;touch-action:none;
+  width:14px;border-radius:7px;background:rgba(108,76,241,.10);
   border:1px solid rgba(108,76,241,.18);cursor:ns-resize;
   transition:background .15s}
-.yrange-bar:hover{background:rgba(108,76,241,.18)}
-.yrange-bar .yrange-thumb{position:absolute;left:0;right:0;height:28px;
-  border-radius:5px;background:var(--accent);opacity:.75;
+.yrange-bar:hover,.yrange-bar:active{background:rgba(108,76,241,.20)}
+.yrange-bar .yrange-thumb{position:absolute;left:1px;right:1px;height:32px;
+  border-radius:6px;background:var(--accent);opacity:.75;
   box-shadow:0 1px 4px rgba(0,0,0,.18)}
 .yrange-bar:hover .yrange-thumb{opacity:1}
 
@@ -454,7 +522,10 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 /* 识别结果确认卡片 */
 .recog-card{position:fixed;z-index:1200;width:min(420px,92vw);background:var(--panel);
   border:1px solid var(--line);border-radius:14px;padding:16px;
-  box-shadow:0 12px 40px rgba(0,0,0,.22);font-size:13px;color:var(--text)}
+  box-shadow:0 12px 40px rgba(0,0,0,.22);font-size:13px;color:var(--text);
+  /* 加过代理输入框后内容会顶到屏幕外，必须限高并允许纵向滚动，
+     否则下半截（含「保存」按钮）根本够不到 */
+  max-height:calc(100vh - 110px);overflow-y:auto;overscroll-behavior:contain}
 .recog-card h4{margin:0 0 4px;font-size:14px;font-weight:600}
 .recog-card .rc-sub{font-size:11.5px;color:var(--text-3);margin-bottom:10px}
 .recog-card .rc-preview{background:var(--panel-alt);border-radius:9px;padding:10px;
@@ -470,6 +541,33 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .recog-card button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;flex:1}
 .recog-card button.primary:disabled{opacity:.5;cursor:default}
 .recog-card .rc-err{color:#E53935;font-size:12px;margin-bottom:8px}
+/* 识别结果：分段编辑（文字 / 公式 可各段切换） */
+.recog-card .rc-parts{max-height:44vh;overflow-y:auto;margin-bottom:10px;
+  scrollbar-width:thin;scrollbar-color:#C9C9CF transparent;
+  -webkit-overflow-scrolling:touch}
+.recog-card .rc-part{margin-bottom:8px}
+.recog-card .rc-part-bar{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.recog-card .rc-part-bar select{padding:3px 6px;border-radius:7px;
+  border:1px solid var(--line);background:#fff;color:var(--text-2);
+  font-size:12px;font-family:inherit;outline:none}
+.recog-card .rc-part-del{margin-left:auto;padding:3px 9px;border-radius:7px;
+  border:1px solid var(--line);background:transparent;color:var(--text-3);
+  font-size:11.5px;font-family:inherit;cursor:pointer}
+.recog-card .rc-part-del:active{color:#E53935;border-color:#E53935}
+.recog-card .rc-part-box{background:var(--panel-alt);border-radius:9px;
+  padding:10px;min-height:44px;overflow-x:auto}
+.recog-card .rc-part-box math-field{width:100%;border:none !important;
+  outline:none !important;background:transparent !important;
+  font-size:1.25em;box-shadow:none !important}
+.recog-card .rc-part-box textarea{width:100%;border:none;outline:none;
+  background:transparent;resize:vertical;min-height:48px;
+  font-family:inherit;font-size:14px;line-height:1.6;color:var(--text)}
+/* 设置面板里的输入框（智谱/百度密钥） */
+.recog-card .rc-field{display:block;width:100%;border:none;outline:none;
+  background:transparent;font-family:inherit;font-size:13px;color:var(--text);
+  padding:4px 0}
+.recog-card .rc-field + .rc-field{margin-top:8px}
+.recog-card .rc-tag{font-size:11.5px;color:var(--text-3);margin:0 0 6px}
 /* 隐藏 math-field 自己的编辑工具栏（不是键盘布局切换栏） */
 .ML__edit-toolbar{display:none !important}
 
@@ -679,12 +777,26 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
       <button class="tool has-sub" id="eraserTool" title="橡皮（再点一次调节类型/粗细）">
         <svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3a2.4 2.4 0 0 1 0-3.4l9.6-9.6a2.4 2.4 0 0 1 3.4 0l5.6 5.6a2.4 2.4 0 0 1 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>
       </button>
-      <button class="tool" id="lassoTool" title="套索选择">
-        <svg viewBox="0 0 24 24"><path d="M4.02 12a8 8 0 1 1 16 0c0 4.42-3.58 8-8 8"/><circle cx="4" cy="20" r="1.5"/></svg>
+      <button class="tool" id="lassoTool" title="选择 / 拖动（平移画板、拖动笔迹和图片）">
+        <svg viewBox="0 0 24 24">
+          <path d="M18 11V6.5a1.5 1.5 0 0 0-3 0V11"/>
+          <path d="M15 11V5.5a1.5 1.5 0 0 0-3 0V11"/>
+          <path d="M12 11V6.5a1.5 1.5 0 0 0-3 0V12"/>
+          <path d="M9 12v-1a1.5 1.5 0 0 0-3 0v5a6 6 0 0 0 6 6h1a6 6 0 0 0 6-6v-3"/>
+        </svg>
       </button>
       <!-- 框选笔迹后识别：独立按钮，不影响套索原有的选择/平移 -->
       <button class="tool" id="recogTool" title="框选笔迹并识别（公式 / 文字）">
         <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" stroke-dasharray="3 2"/><path d="M8 12h8"/><path d="M12 8v8"/></svg>
+      </button>
+      <!-- 公式大全：翻开的手册 + 一个 Σ，一眼区分于"插入公式""画图" -->
+      <button class="tool" id="formulaBookTool" title="公式大全（三角恒等变换、半角降幂、导数、倒数、物理）">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 6.5C10.5 5.2 8.6 4.6 6 4.6H4v13.2h2c2.6 0 4.5.6 6 1.9"/>
+          <path d="M12 6.5c1.5-1.3 3.4-1.9 6-1.9h2v13.2h-2c-2.6 0-4.5.6-6 1.9"/>
+          <path d="M12 6.5v13.2"/>
+          <path d="M7.2 8.6l1.5 3.6-1.5 3.6h3.2"/>
+        </svg>
       </button>
       <div class="tb-sep"></div>
 
@@ -915,6 +1027,12 @@ let curStroke=null;  // 正在画的那一笔
 let legacyInk=null;  // 旧版本笔记里的 PNG 位图（只读，垫在最底层保证老笔记不丢）
 // 拖动图片时被「拿起来」的笔迹（矢量版：整笔跟随图片移动）
 let dragInkGroup=null;
+// 图片归属：记下「这一笔是在谁的范围内写的」。
+// 归属在落笔那一刻确定，之后图片怎么移动都不改归属 ——
+// 所以把图片拖到已写好的笔记上，那些笔记不会被带走（它们属于空格子，owner 为空）。
+// 图片靠 id 认领：拖动/重绘后位置变了，但 id 不变，归属依然有效。
+let imgOwnerSeq=1;
+let pendingDrawHits=null;   // 本笔落下时命中的图片（屏幕坐标，未换算世界坐标）
 // 捏合中：这时候绝对不能开新笔画。
 // 真机上「双指同时落下」时，touchstart(2 指) 可能比第一指的 pointerdown 先到，
 // 于是 pointerdown 会在捏合开始后又偷偷开一笔；这一笔用着正在变化的
@@ -944,6 +1062,8 @@ function closeAllPanels(){
     t.btn.classList.remove('active-panel');
   });
   colorPanel.classList.remove('show');
+  // 公式大全不是常驻面板，用函数收（formulaCardEl 定义在后面，运行时才求值）
+  try{if(typeof formulaBookClose==='function')formulaBookClose();}catch(_){}
 }
 
 // 面板定位：贴在被点的工具栏按钮下方。
@@ -1043,6 +1163,12 @@ document.getElementById('recogTool').onclick=function(e){
   objLayer.classList.remove('editing');
   if(selRectWorld)runRecognition();
   else toast('在笔迹上拖出方框，松手自动识别');
+};
+
+// 公式大全：点按钮开合，不切工具、不影响当前画笔
+document.getElementById('formulaBookTool').onclick=function(e){
+  e.stopPropagation();
+  openFormulaBook(this);
 };
 
 colorToolBtn.onclick=function(e){
@@ -1158,7 +1284,10 @@ function serializeObjs(){
       wx:parseFloat(el.dataset.wx)||0,
       wy:parseFloat(el.dataset.wy)||0,
       fontSize:parseFloat(el.dataset.fontSize)||18,
-      width:el.dataset.width||null,
+      // ★ 图片的尺寸记在 dataset.w / dataset.h（世界单位），
+      // 文字/公式/图像记在 dataset.width。以前这里只读 dataset.width，
+      // 图片尺寸永远是 null —— 重开笔记图片就退回自然尺寸/1x1。
+      width:(kind==='image'?el.dataset.w:el.dataset.width)||null,
       height:el.dataset.h||null,
       text:kind==='text'?(el.querySelector('.txt-inner')||el).textContent:'',
       src:kind==='image'?(el.querySelector('img')||{}).src||'':null,
@@ -1176,7 +1305,9 @@ function serializeObjs(){
       yhi:el.dataset.yhi||null,
       yoff:el.dataset.yoff||null,
       color:el.dataset.color||null,
-      baseScale:parseFloat(el.dataset.baseScale||'1')
+      baseScale:parseFloat(el.dataset.baseScale||'1'),
+      // 图片归属 id：笔迹靠它认领，不存的话重开笔记后归属就断了
+      ownerId:el.dataset.ownerId||null
     };
   });
 }
@@ -1196,16 +1327,16 @@ function restoreObjs(snapshot){
       if(o.linkId)el.dataset.linkId=o.linkId;
       if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
       if(o.derivOf)el.dataset.derivOf=o.derivOf;
-      // 函数标签（带绑定关系）恢复求导按钮；普通文字不挂
-      if(o.derivGroup||o.derivOf||o.linkId)addDerivButton(el);
+      // 函数标签（带绑定关系）恢复求导/求原函数按钮；普通文字不挂
+      if(o.derivGroup||o.derivOf||o.linkId)addCalcButtons(el);
     }else if(o.kind==='math'){
       el=createMathObj(o.wx,o.wy,o.latex,{color:o.color});
       if(o.width)el.dataset.width=o.width;
       if(o.linkId)el.dataset.linkId=o.linkId;
       if(o.derivGroup)el.dataset.derivGroup=o.derivGroup;
       if(o.derivOf)el.dataset.derivOf=o.derivOf;
-      // 带绑定关系的公式标签/导函数标签要恢复求导按钮
-      if(o.linkId||o.derivGroup||o.derivOf)addDerivButton(el);
+      // 带绑定关系的公式标签/导函数标签要恢复求导/求原函数按钮
+      if(o.linkId||o.derivGroup||o.derivOf)addCalcButtons(el);
     }else if(o.kind==='plot'){
       let pParams=null;
       if(o.params){try{pParams=JSON.parse(o.params);}catch(_){pParams=null;}}
@@ -1247,6 +1378,25 @@ function restoreObjs(snapshot){
       if(o.xmax)el.dataset.xmax=o.xmax;
     }else{
       el=createImageObj(o.wx,o.wy,o.src,o.baseScale);
+      // ★ createImageObj 在 img.onload 里会按自然尺寸重算宽度，把存档里的尺寸覆盖掉。
+      // onload 是异步的，所以必须等它跑完再把存档尺寸写回（否则重开笔记图片变成 1x1，
+      // 或尺寸回退到「按当前缩放重算」的值）。也顺手把 h 补上，四边形拉伸的图才不变形。
+      const im0=el.querySelector('img');
+      const reapply=()=>{
+        if(o.width){el.dataset.w=o.width;el.style.width=o.width+'px';}
+        if(o.height){el.dataset.h=o.height;el.style.height=o.height+'px';
+          if(im0){im0.style.width='100%';im0.style.height='100%';im0.style.objectFit='fill';}}
+        if(o.manualWidth)el.dataset.manualWidth=o.manualWidth;
+      };
+      if(im0&&!im0.complete)im0.addEventListener('load',reapply,{once:true});
+      setTimeout(reapply,0);
+    }
+    // 图片归属 id 必须还原：笔迹的 owner 指向它，丢了归属就断了。
+    // 同时把序号推到已用过的 id 之后，避免新图片生成重复 id 把别人的墨认走。
+    if(o.ownerId){
+      el.dataset.ownerId=o.ownerId;
+      const n=parseInt(String(o.ownerId).replace(/^im/,''),10);
+      if(n>=imgOwnerSeq)imgOwnerSeq=n+1;
     }
   });
   syncObjs();
@@ -1386,23 +1536,37 @@ function imgWorldRect(el){
   return{x:a.x,y:a.y,w:b.x-a.x,h:b.y-a.y};
 }
 
-// 切下图片范围内的墨
-// 矢量版「切墨」：把落在图片范围内的整笔拿来跟随图片移动。
-// 按整笔归属判断（笔迹重心在矩形内即算），比逐像素更符合直觉。
+// 给图片分配归属 id（只在第一次需要时生成，之后一直跟着这个元素）
+function ensureImgId(el){
+  if(!el.dataset.ownerId)el.dataset.ownerId='im'+imgOwnerSeq++;
+  return el.dataset.ownerId;
+}
+
+// 找出这个屏幕点下面压着的图片对象（取最上面那张）
+function imgObjAtClient(clientX,clientY){
+  return hitImgObjAt(clientX,clientY);
+}
+
+// 落笔时调用：记下这一笔命中的图片，等 commitStroke 时写进 st.owner。
+// 必须在指针按下的那一刻算，因为拖动图片之后位置会变。
+function markDrawHit(clientX,clientY){
+  const el=imgObjAtClient(clientX,clientY);
+  // 只有图片参与「带墨」；函数图像不跟随笔迹
+  if(!el||!el.classList.contains('img-obj')){pendingDrawHits=null;return;}
+  pendingDrawHits=ensureImgId(el);
+}
+
+// 切下「属于这张图片」的墨
+// ★ 归属在写字那一刻就定下来了（st.owner），不按位置临时判定。
+// 旧实现按「重心落在图片矩形内」判断，导致把图片拖到写好的笔记上方时，
+// 那些笔记的重心恰好落进图片范围，就被整块吸走 —— 用户看到的是
+// 「图片把笔记粘走了」。现在只带走原本写在它范围内的笔迹。
+// 没有 owner 的笔迹（空格子上写的）永不跟随任何图片。
 function grabInkUnder(el){
-  const wr=imgWorldRect(el);
-  if(wr.w<=1||wr.h<=1)return;
+  const id=ensureImgId(el);
   const set=new Set();
   for(const st of strokes){
-    if(!st.pts||!st.pts.length)continue;
-    let sx=0,sy=0,inCnt=0;
-    for(const q of st.pts){
-      sx+=q.x;sy+=q.y;
-      if(q.x>=wr.x&&q.x<=wr.x+wr.w&&q.y>=wr.y&&q.y<=wr.y+wr.h)inCnt++;
-    }
-    const cx=sx/st.pts.length, cy=sy/st.pts.length;
-    const centerIn=(cx>=wr.x&&cx<=wr.x+wr.w&&cy>=wr.y&&cy<=wr.y+wr.h);
-    if(centerIn||inCnt>st.pts.length*0.6)set.add(st);
+    if(st.owner===id&&st.pts&&st.pts.length)set.add(st);
   }
   dragInkGroup={set,dx:0,dy:0};
   redraw();
@@ -1544,9 +1708,13 @@ function commitStroke(){
   if(curStroke.mode==='eraser'&&eraseType==='stroke'){
     eraseStrokesAlongPath(curStroke);
     curStroke=null;
+    pendingDrawHits=null;
     redrawAll();
     return;
   }
+  // 归属：这一笔落笔时压在谁身上，就永久属于谁。橡皮不参与归属。
+  if(curStroke.mode!=='eraser'&&pendingDrawHits)curStroke.owner=pendingDrawHits;
+  pendingDrawHits=null;
   strokes.push(curStroke);
   curStroke=null;
 }
@@ -1748,6 +1916,8 @@ function onDown(e){
   }
   st.pts.push({x:p.x,y:p.y,w:Math.max(0.8,prevWidth)});
   curStroke=st;
+  // 落笔这一刻就定下归属（橡皮不认领）：之后图片再移动也不影响。
+  markDrawHit(e.clientX,e.clientY);
   redrawAll();
 }
 
@@ -1927,15 +2097,29 @@ function recogCfgGet(){
   try{cfg=JSON.parse(localStorage.getItem(RECOG_KEY_STORE)||'{}')||{};}catch(_){cfg={};}
   // 可选的内置默认值：由外部脚本 recog-default.js 提供（该文件不纳入 git）。
   // 这样源码里永远不含密钥，只有本地打包时临时注入的那一份才带。
-  if((!cfg.apiKey||!cfg.secretKey)&&window.RECOG_DEFAULT_CFG){
-    cfg={
-      apiKey:window.RECOG_DEFAULT_CFG.apiKey||'',
-      secretKey:window.RECOG_DEFAULT_CFG.secretKey||''
-    };
+  if(window.RECOG_DEFAULT_CFG){
+    const d=window.RECOG_DEFAULT_CFG;
+    // 内置值只补空缺，不覆盖用户自己填过的
+    if(d.zhipuKey&&!cfg.zhipuKey)cfg.zhipuKey=d.zhipuKey;
+    if(d.apiKey&&!cfg.apiKey)cfg.apiKey=d.apiKey;
+    if(d.secretKey&&!cfg.secretKey)cfg.secretKey=d.secretKey;
+    if(d.proxyUrl&&!cfg.proxyUrl)cfg.proxyUrl=d.proxyUrl;
+  }
+  // 网页版（非安卓）默认走本机转发代理，否则跨域必被拦。
+  // 安卓 App 走 CapacitorHttp，用不到代理，所以只在浏览器里补默认值。
+  if(!cfg.proxyUrl&&!window.Capacitor){
+    const host=location.hostname;
+    if(host==='127.0.0.1'||host==='localhost'||host===''){
+      cfg.proxyUrl='http://127.0.0.1:8900';
+    }
   }
   return cfg;
 }
-function recogCfgSet(cfg){
+// 合并写入：只改传进来的字段，别把别的平台的 Key 冲掉
+function recogCfgSet(patch){
+  let cfg={};
+  try{cfg=JSON.parse(localStorage.getItem(RECOG_KEY_STORE)||'{}')||{};}catch(_){cfg={};}
+  for(const k in patch){if(patch[k])cfg[k]=patch[k];else delete cfg[k];}
   try{localStorage.setItem(RECOG_KEY_STORE,JSON.stringify(cfg));}catch(_){}
 }
 
@@ -2011,20 +2195,23 @@ function selectStrokeGroup(st){
   toast('已选中一笔，按住拖动即可移动');
 }
 
-// 识别结果确认卡片：可编辑 LaTeX / 纯文字，确认后插入
-function showRecogCard(latex,anchorWorld){
+// 识别结果确认卡片。
+// parts 是 [{type:'text'|'math', value}]：大模型会同时返回文字和公式，
+// 所以卡片要能逐段展示、逐段编辑，而不是全局二选一。
+// 兼容旧调用：传字符串时按「一整段公式」处理。
+function showRecogCard(parts,anchorWorld){
   document.querySelectorAll('.recog-card').forEach(n=>n.remove());
+  if(typeof parts==='string')parts=[{type:'math',value:parts}];
+  if(!Array.isArray(parts)||!parts.length)parts=[{type:'text',value:''}];
+
   const card=document.createElement('div');
   card.className='recog-card';
-  const clean=latexToReadable(latex||'');
+  const hasMath=parts.some(p=>p.type==='math');
+
   card.innerHTML=''
     +'<h4>识别结果</h4>'
-    +'<div class="rc-sub">可以修改后再插入</div>'
-    +'<div class="rc-preview" id="rcPreview"></div>'
-    +'<div class="rc-row">'
-    +'  <label><input type="radio" name="rcType" value="math" checked>公式</label>'
-    +'  <label><input type="radio" name="rcType" value="text">文字</label>'
-    +'</div>'
+    +'<div class="rc-sub">逐段可以修改，确认后一起插入</div>'
+    +'<div class="rc-parts" id="rcParts"></div>'
     +'<div class="rc-err" id="rcErr"></div>'
     +'<div class="rc-actions">'
     +'  <button id="rcCancel">取消</button>'
@@ -2032,31 +2219,69 @@ function showRecogCard(latex,anchorWorld){
     +'</div>';
   document.body.appendChild(card);
 
-  const preview=card.querySelector('#rcPreview');
-  let curMode='math';
-  const build=()=>{
-    preview.innerHTML='';
-    if(curMode==='math'){
-      const mf=document.createElement('math-field');
-      mf.setAttribute('virtual-keyboard-mode','manual');
-      mf.setAttribute('math-virtual-keyboard-policy','manual');
-      try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
-      mf.style.setProperty('border','none','important');
-      mf.style.setProperty('outline','none','important');
-      mf.style.setProperty('background','transparent','important');
-      try{mf.value=latex;}catch(_){mf.setAttribute('value',latex);}
-      preview.appendChild(mf);
-      card._mf=mf;
-    }else{
-      const ta=document.createElement('textarea');
-      ta.value=clean;
-      preview.appendChild(ta);
-      card._ta=ta;
-    }
-  };
-  build();
-  card.querySelectorAll('input[name=rcType]').forEach(r=>{
-    r.onchange=()=>{curMode=r.value;build();};
+  const wrap=card.querySelector('#rcParts');
+  // 每段：一个类型切换 + 一个可编辑框。切换时把内容原文带过去，
+  // 不丢用户已经改过的字。
+  const editors=parts.map(p=>{
+    const row=document.createElement('div');
+    row.className='rc-part';
+    const bar=document.createElement('div');
+    bar.className='rc-part-bar';
+    const sel=document.createElement('select');
+    sel.innerHTML='<option value="text">文字</option><option value="math">公式</option>';
+    sel.value=p.type;
+    bar.appendChild(sel);
+    const del=document.createElement('button');
+    del.type='button';del.className='rc-part-del';del.textContent='删掉这段';
+    bar.appendChild(del);
+    const box=document.createElement('div');
+    box.className='rc-part-box';
+    row.appendChild(bar);row.appendChild(box);
+    wrap.appendChild(row);
+
+    const st={type:p.type,value:p.value,box:box};
+    const render=()=>{
+      box.innerHTML='';
+      if(st.type==='math'){
+        const mf=document.createElement('math-field');
+        mf.setAttribute('virtual-keyboard-mode','manual');
+        mf.setAttribute('math-virtual-keyboard-policy','manual');
+        try{mf.mathVirtualKeyboardPolicy='manual';}catch(_){}
+        mf.style.setProperty('border','none','important');
+        mf.style.setProperty('outline','none','important');
+        mf.style.setProperty('background','transparent','important');
+        try{mf.value=st.value;}catch(_){mf.setAttribute('value',st.value);}
+        box.appendChild(mf);
+        st.el=mf;
+      }else{
+        const ta=document.createElement('textarea');
+        ta.rows=2;
+        ta.value=st.value;
+        box.appendChild(ta);
+        st.el=ta;
+      }
+    };
+    render();
+    const read=()=>{
+      if(st.type==='math')return st.el?st.el.value:'';
+      return st.el?st.el.value:'';
+    };
+    sel.onchange=()=>{
+      // 切换类型前先把当前编辑内容读回来，再按新类型渲染
+      st.value=read();
+      st.type=sel.value;
+      // 文字→公式：如果像公式的关键字就原样给，否则至少别丢内容
+      if(st.type==='math'&&st.value&&!/[\\^_{}=+\-*/]/.test(st.value)){
+        // 纯文字硬转公式没必要做替换，交给用户自己改
+      }
+      render();
+    };
+    del.onclick=()=>{
+      st.deleted=true;
+      row.remove();
+    };
+    st.read=read;
+    return st;
   });
 
   // 定位：贴选区上方，出界就夹回来
@@ -2064,30 +2289,74 @@ function showRecogCard(latex,anchorWorld){
   const sx=(anchorWorld.x*scale+offsetX)+r.left;
   const sy=(anchorWorld.y*scale+offsetY)+r.top;
   card.style.left=Math.max(8,Math.min(sx,window.innerWidth-432))+'px';
-  card.style.top=Math.max(8,Math.min(sy+40,window.innerHeight-320))+'px';
+  card.style.top=Math.max(8,Math.min(sy+40,Math.max(8,window.innerHeight-360)))+'px';
 
-  card.querySelector('#rcCancel').onclick=()=>card.remove();
+  // 点卡片以外的地方就关掉（和在输入框里点别处不该关，所以要排除卡片内部）。
+  // 延迟挂监听：否则触发它的那一下 pointerdown 会立刻把卡片关掉。
+  const onOutside=e=>{
+    if(!card.isConnected){document.removeEventListener('pointerdown',onOutside,true);return;}
+    const t=e.target;
+    if(t&&card.contains(t))return;
+    document.removeEventListener('pointerdown',onOutside,true);
+    card.remove();
+    updateSelBox();
+  };
+  setTimeout(()=>document.addEventListener('pointerdown',onOutside,true),0);
+
+  card.querySelector('#rcCancel').onclick=()=>{
+    document.removeEventListener('pointerdown',onOutside,true);
+    card.remove();
+  };
   card.querySelector('#rcInsert').onclick=async()=>{
     const errEl=card.querySelector('#rcErr');
     errEl.textContent='';
     try{
-      if(curMode==='math'){
-        const v=card._mf?card._mf.value:'';
-        if(!v||!v.trim()){errEl.textContent='公式是空的';return;}
-        pushUndo();
-        const el=createMathObj(anchorWorld.x,anchorWorld.y,v);
-        selectObj(null);
-        toast('已插入公式');
-      }else{
-        const v=card._ta?card._ta.value:'';
-        if(!v.trim()){errEl.textContent='文字是空的';return;}
-        pushUndo();
-        createTextObj(anchorWorld.x,anchorWorld.y,v);
-        selectObj(null);
-        toast('已插入文字');
+      const items=editors.filter(e=>!e.deleted).map(e=>({type:e.type,value:(e.read()||'').trim()}))
+                          .filter(e=>e.value);
+      if(!items.length){errEl.textContent='没有可插入的内容';return;}
+      pushUndo();
+      // 从上到下依次摆放。MathLive 是异步排版的：刚创建时量到的高度偏小
+      // （含 \int、\frac 的段落尤其明显），后一段就会压在前一段上。
+      // 所以先按当前高度排一遍，再等它排完重排几次。
+      const made=items.map(it=>{
+        const el=it.type==='math'
+          ?createMathObj(anchorWorld.x,anchorWorld.y,it.value)
+          :createTextObj(anchorWorld.x,anchorWorld.y,it.value);
+        return {el};
+      });
+      const relayout=()=>{
+        let y=anchorWorld.y;
+        for(const m of made){
+          if(!m.el||!m.el.isConnected)continue;
+          placeObj(m.el,anchorWorld.x,y);
+          y+=(m.el.getBoundingClientRect().height||30)/scale+8;
+        }
+        markCanvasDirty();
+      };
+      syncObjs();          // 先套用当前缩放的字号，否则量到的是 1 倍尺寸
+      relayout();
+      requestAnimationFrame(relayout);
+      setTimeout(relayout,120);
+      setTimeout(relayout,400);
+      // 插入的是识别结果，原笔迹留着会和它重叠 —— 直接删掉。
+      // pushUndo() 已经在前面压过撤销点，所以这一步可以撤回。
+      {
+        const eaten=anchorWorld?pickStrokesInRect(anchorWorld):[];
+        if(eaten.length){
+          const drop=new Set(eaten);
+          for(let i=strokes.length-1;i>=0;i--){
+            if(drop.has(strokes[i]))strokes.splice(i,1);
+          }
+          redrawAll();
+        }
       }
+      selectObj(null);
+      document.removeEventListener('pointerdown',onOutside,true);
       card.remove();
       markCanvasDirty();
+      const nMath=items.filter(i=>i.type==='math').length;
+      const nText=items.filter(i=>i.type==='text').length;
+      toast('已插入'+(nText?nText+'段文字':'')+(nMath&&nText?'、':'')+(nMath?nMath+'段公式':''));
       // 插完清掉选区，避免框一直留着
       selRectWorld=null;
       const box=document.getElementById('selBox');
@@ -2165,6 +2434,23 @@ function renderSelectionToPng(list){
 }
 
 // 统一 HTTP：原生优先（安卓自带 CapacitorHttp，绕开跨域），浏览器退回 fetch
+//
+// ★ 网页版的坑：智谱/百度都不返回 Access-Control-Allow-Origin，
+//   浏览器直接 fetch 会被 CORS 预检拦死（安卓走 CapacitorHttp 原生请求，不受影响）。
+//   所以浏览器里如果配了代理地址，就经代理转发；没配代理时才直连。
+let recogProxyAlive=null;   // null=未探测, true/false=上次探测结果
+async function proxyAlive(proxyBase){
+  if(!proxyBase)return false;
+  if(recogProxyAlive!==null)return recogProxyAlive;
+  try{
+    const r=await fetch(proxyBase.replace(/\/+$/,'')+'/ping',{method:'GET'});
+    recogProxyAlive=!!(r&&r.ok);
+  }catch(_){recogProxyAlive=false;}
+  return recogProxyAlive;
+}
+// 探测结果会缓存，改了代理地址要清掉缓存
+function resetProxyProbe(){recogProxyAlive=null;}
+
 async function httpRequest({url,method,headers,body,form}){
   const nativeHttp=(window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.CapacitorHttp);
   if(nativeHttp){
@@ -2173,15 +2459,42 @@ async function httpRequest({url,method,headers,body,form}){
     if(form){
       opts.headers=Object.assign({'Content-Type':'application/x-www-form-urlencoded'},headers||{});
       opts.data=form;
+    }else if(body!=null){
+      // JSON 之类的原始请求体：原生分支也必须带上，否则安卓上会发空 body
+      opts.data=body;
     }
     const r=await nativeHttp.request(opts);
     let d=r.data;
     if(typeof d==='string'){try{d=JSON.parse(d);}catch(_){}}
     return {status:r.status,data:d};
   }
-  const res=await fetch(url,{method:method||'GET',headers,body:form?new URLSearchParams(form).toString():body});
-  let d=null;try{d=await res.json();}catch(_){}
-  return {status:res.status,data:d};
+
+  const rawBody=form?new URLSearchParams(form).toString():body;
+  const sendHeaders=form
+    ?Object.assign({'Content-Type':'application/x-www-form-urlencoded'},headers||{})
+    :(headers||{});
+
+  // 浏览器：优先走本机转发代理（绕开 CORS）
+  const proxyBase=(recogCfgGet().proxyUrl||'').trim();
+  if(proxyBase&&await proxyAlive(proxyBase)){
+    const r=await fetch(proxyBase.replace(/\/+$/,'')+'/proxy',{
+      method:method||'GET',
+      headers:Object.assign({},sendHeaders,{'X-Target-URL':url}),
+      body:rawBody
+    });
+    let d=null;try{d=await r.json();}catch(_){}
+    return {status:r.status,data:d};
+  }
+
+  // 没配代理：直连（会因 CORS 失败，把原因说清楚，别只报 Failed to fetch）
+  try{
+    const res=await fetch(url,{method:method||'GET',headers:sendHeaders,body:rawBody});
+    let d=null;try{d=await res.json();}catch(_){}
+    return {status:res.status,data:d};
+  }catch(e){
+    throw new Error('浏览器跨域被拦截。请在「手写识别设置」里填代理地址 '
+      +'(例如 http://127.0.0.1:8900)，或改用安卓 App。');
+  }
 }
 
 // 调百度公式识别：图片以 base64 放进 x-www-form-urlencoded
@@ -2192,16 +2505,103 @@ async function baiduFormula(png,cfg){
   return await httpRequest({url,method:'POST',form:{image:b64}});
 }
 
+// ===== 智谱 GLM-4V-Flash 识别 =====
+// 为什么换它：百度的「公式识别」只认公式，普通文字基本不认，手写体也粗糙。
+// 多模态大模型能同时处理「文字 + 公式混排」，还会按内容自己判断该输出什么格式。
+// 接口是 OpenAI 兼容格式，所以只需要一个 API Key，不用换 token。
+const ZHIPU_ENDPOINT='https://open.bigmodel.cn/api/paas/v4/chat/completions';
+const ZHIPU_MODEL='glm-4v-flash';
+
+// 给模型的指令。要点：
+//  1. 只输出内容本身，不要解释（否则结果里全是"这张图包含…"）
+//  2. 数学公式用 LaTeX，且用 $$ 包起来，方便后面切分「文字段」和「公式段」
+//  3. 手写连笔、潦草也要尽量按最可能的读法给出结果
+const ZHIPU_PROMPT=[
+  '你是手写内容识别器。图片里是手写笔记，可能是文字、数学公式，或两者混排。',
+  '请只输出识别结果本身，不要任何解释、不要开场白、不要“图片中”之类的描述。',
+  '规则：',
+  '1. 数学公式一律写成标准 LaTeX，并用 $$ 包起来，例如 $$x^{2}+1$$。',
+  '2. 公式以外的普通文字原样输出，不要转成 LaTeX。',
+  '3. 保持原来的分行和顺序。',
+  '4. 如果是纯文字就只输出文字；纯公式就只输出公式。',
+  '5. 字迹潦草或连笔时，按最可能的读法给出，不要留空。'
+].join('\n');
+
+async function zhipuOcr(png,cfg){
+  const key=cfg.zhipuKey||'';
+  const b64=png.dataUrl.split(',')[1]||'';
+  const body={
+    model:ZHIPU_MODEL,
+    messages:[{
+      role:'user',
+      content:[
+        {type:'image_url',image_url:{url:'data:image/png;base64,'+b64}},
+        {type:'text',text:ZHIPU_PROMPT}
+      ]
+    }],
+    // 识别任务要确定性，别让它自由发挥
+    temperature:0.1,
+    // glm-4v-flash 的 max_tokens 上限就是 1024，写大了直接 400（错误码 1210）
+    max_tokens:1024
+  };
+  const res=await httpRequest({
+    url:ZHIPU_ENDPOINT,
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'Authorization':'Bearer '+key
+    },
+    body:JSON.stringify(body)
+  });
+  let text='';
+  try{
+    text=res.data?.choices?.[0]?.message?.content||'';
+  }catch(_){}
+  // GLM-4V 有时把 content 给成数组（多段），拼一下
+  if(Array.isArray(text)){
+    text=text.map(x=>typeof x==='string'?x:(x&&x.text)||'').join('');
+  }
+  return {status:res.status,data:res.data,text:String(text||'').trim()};
+}
+
+// 把模型输出切成「文字段 / 公式段」，交给识别卡片分别渲染。
+// 模型被要求用 $$ 包公式；但实际输出可能用 \[ \] 、\( \) 或 $ $，
+// 这里统一兜住，宁可多认几种也不要把公式当文字塞进去。
+function splitMixedContent(src){
+  const text=String(src||'');
+  // 先统一各种行间/行内公式标记为 $$ … $$
+  let t=text
+    .replace(/\\\[([\s\S]*?)\\\]/g,'$$$1$$')
+    .replace(/\\\(([\s\S]*?)\\\)/g,'$$$1$$');
+  const parts=[];
+  const re=/\$\$([\s\S]*?)\$\$/g;
+  let last=0,m;
+  while((m=re.exec(t))){
+    const before=t.slice(last,m.index);
+    if(before.trim())parts.push({type:'text',value:before.trim()});
+    const tex=m[1].trim();
+    if(tex)parts.push({type:'math',value:tex});
+    last=m.index+m[0].length;
+  }
+  const rest=t.slice(last);
+  if(rest.trim())parts.push({type:'text',value:rest.trim()});
+  // 一个公式标记都没有：整段按文字处理，但让用户仍能手动切到公式
+  if(!parts.length)parts.push({type:'text',value:t.trim()});
+  return parts;
+}
+
 async function runRecognition(){
   if(!selRectWorld){toast('先用套索框选要识别的笔迹');return;}
   const list=pickStrokesInRect(selRectWorld);
   if(!list.length){toast('框内没有笔迹');return;}
 
   const cfg=recogCfgGet();
-  const hasKey=cfg.apiKey&&cfg.secretKey;
-  // 没配密钥就直接放可编辑公式框，不让用户卡在"点了没反应"
-  if(RECOG_MODE!=='baidu'||!hasKey){
-    if(RECOG_MODE==='baidu'&&!hasKey)toast('还没填百度 API Key，已放置可编辑公式框');
+  const hasZhipu=!!cfg.zhipuKey;
+  const hasBaidu=!!(cfg.apiKey&&cfg.secretKey);
+
+  // 一个 Key 都没有：放可编辑公式框，不让用户卡在"点了没反应"
+  if(!hasZhipu&&!hasBaidu){
+    toast('还没填识别 Key（更多 → 手写识别设置），已放置可编辑公式框');
     insertEditableFormulaAtSelection();
     return;
   }
@@ -2210,6 +2610,26 @@ async function runRecognition(){
   try{
     const png=renderSelectionToPng(list);
     if(!png){toast('这些笔迹无法识别');return;}
+
+    // 优先智谱（文字公式混排都能认）；没填智谱才退回百度公式识别
+    if(hasZhipu){
+      const r=await zhipuOcr(png,cfg);
+      if(r.status!==200){
+        const msg=(r.data&&(r.data.error&&(r.data.error.message||r.data.error.code)))||('HTTP '+r.status);
+        // Key 失效时给出明确指引，而不是只报个 HTTP 码
+        if(r.status===401||r.status===403){
+          toast('智谱 Key 无效或已过期，去「更多 → 手写识别设置」换一个');
+        }else{
+          toast('识别失败：'+msg);
+        }
+        return;
+      }
+      const parts=splitMixedContent(r.text);
+      if(!parts.length||!parts.some(p=>p.value)){toast('没有识别出内容');return;}
+      showRecogCard(parts,selRectWorld);
+      return;
+    }
+
     const {status,data}=await baiduFormula(png,cfg);
     if(status!==200){
       const msg=(data&&(data.error_msg||data.error))||('HTTP '+status);
@@ -2228,7 +2648,8 @@ async function runRecognition(){
       latex=data.words_result.map(x=>(x.words||'')).filter(Boolean).join(' ');
     }
     if(!latex.trim()){toast('没有识别出内容');return;}
-    showRecogCard(latex,selRectWorld);
+    // 百度只返回公式，包成同一份结构交给卡片
+    showRecogCard([{type:'math',value:latex}],selRectWorld);
   }catch(e){
     toast('识别请求失败：'+(e.message||e));
   }
@@ -2260,19 +2681,481 @@ function insertEditableFormulaAtSelection(){
   toast('已放置公式框，双击可再编辑');
 }
 
+// ============ 公式大全 ============
+// 按模块分组，每条形如 {tex, note}。tex 直接是 LaTeX，MathLive 渲染，
+// 点击就把这条式子插到画布上（走和「插入公式」同一条路径）。
+const FORMULA_BOOK=[
+  {
+    key:'trig', name:'三角恒等变换',
+    groups:[
+      {title:'基本关系',items:[
+        {tex:'\\sin^2\\alpha+\\cos^2\\alpha=1'},
+        {tex:'1+\\tan^2\\alpha=\\sec^2\\alpha'},
+        {tex:'1+\\cot^2\\alpha=\\csc^2\\alpha'},
+        {tex:'\\tan\\alpha=\\dfrac{\\sin\\alpha}{\\cos\\alpha}',note:'商数关系'},
+        {tex:'\\cot\\alpha=\\dfrac{\\cos\\alpha}{\\sin\\alpha}'}
+      ]},
+      {title:'诱导公式',items:[
+        {tex:'\\sin(\\pi-\\alpha)=\\sin\\alpha'},
+        {tex:'\\cos(\\pi-\\alpha)=-\\cos\\alpha'},
+        {tex:'\\tan(\\pi-\\alpha)=-\\tan\\alpha'},
+        {tex:'\\sin(-\\alpha)=-\\sin\\alpha'},
+        {tex:'\\cos(-\\alpha)=\\cos\\alpha'},
+        {tex:'\\sin\\left(\\dfrac{\\pi}{2}-\\alpha\\right)=\\cos\\alpha'},
+        {tex:'\\cos\\left(\\dfrac{\\pi}{2}-\\alpha\\right)=\\sin\\alpha'}
+      ]},
+      {title:'两角和与差',items:[
+        {tex:'\\sin(\\alpha\\pm\\beta)=\\sin\\alpha\\cos\\beta\\pm\\cos\\alpha\\sin\\beta'},
+        {tex:'\\cos(\\alpha\\pm\\beta)=\\cos\\alpha\\cos\\beta\\mp\\sin\\alpha\\sin\\beta'},
+        {tex:'\\tan(\\alpha\\pm\\beta)=\\dfrac{\\tan\\alpha\\pm\\tan\\beta}{1\\mp\\tan\\alpha\\tan\\beta}'}
+      ]},
+      {title:'二倍角',items:[
+        {tex:'\\sin 2\\alpha=2\\sin\\alpha\\cos\\alpha'},
+        {tex:'\\cos 2\\alpha=\\cos^2\\alpha-\\sin^2\\alpha'},
+        {tex:'\\cos 2\\alpha=2\\cos^2\\alpha-1'},
+        {tex:'\\cos 2\\alpha=1-2\\sin^2\\alpha'},
+        {tex:'\\tan 2\\alpha=\\dfrac{2\\tan\\alpha}{1-\\tan^2\\alpha}'}
+      ]},
+      {title:'半角公式',items:[
+        {tex:'\\sin\\dfrac{\\alpha}{2}=\\pm\\sqrt{\\dfrac{1-\\cos\\alpha}{2}}'},
+        {tex:'\\cos\\dfrac{\\alpha}{2}=\\pm\\sqrt{\\dfrac{1+\\cos\\alpha}{2}}'},
+        {tex:'\\tan\\dfrac{\\alpha}{2}=\\pm\\sqrt{\\dfrac{1-\\cos\\alpha}{1+\\cos\\alpha}}'},
+        {tex:'\\tan\\dfrac{\\alpha}{2}=\\dfrac{1-\\cos\\alpha}{\\sin\\alpha}'},
+        {tex:'\\tan\\dfrac{\\alpha}{2}=\\dfrac{\\sin\\alpha}{1+\\cos\\alpha}'},
+        {tex:'\\sin^2\\dfrac{\\alpha}{2}=\\dfrac{1-\\cos\\alpha}{2}',note:'半角平方（不用判号）'},
+        {tex:'\\cos^2\\dfrac{\\alpha}{2}=\\dfrac{1+\\cos\\alpha}{2}'},
+        {tex:'\\tan^2\\dfrac{\\alpha}{2}=\\dfrac{1-\\cos\\alpha}{1+\\cos\\alpha}'}
+      ]},
+      {title:'降幂公式（半角的变形）',items:[
+        {tex:'\\sin^2\\alpha=\\dfrac{1-\\cos 2\\alpha}{2}'},
+        {tex:'\\cos^2\\alpha=\\dfrac{1+\\cos 2\\alpha}{2}'},
+        {tex:'\\sin^2\\alpha+\\cos^2\\alpha=1'},
+        {tex:'\\sin\\alpha\\cos\\alpha=\\dfrac{1}{2}\\sin 2\\alpha'},
+        {tex:'\\tan^2\\alpha=\\dfrac{1-\\cos 2\\alpha}{1+\\cos 2\\alpha}'},
+        {tex:'1+\\cos 2\\alpha=2\\cos^2\\alpha',note:'升幂'},
+        {tex:'1-\\cos 2\\alpha=2\\sin^2\\alpha'}
+      ]},
+      {title:'万能公式',items:[
+        {tex:'\\sin\\alpha=\\dfrac{2t}{1+t^2}',note:'t=\\tan\\dfrac{\\alpha}{2}'},
+        {tex:'\\cos\\alpha=\\dfrac{1-t^2}{1+t^2}'},
+        {tex:'\\tan\\alpha=\\dfrac{2t}{1-t^2}'}
+      ]},
+      {title:'三倍角 / 特殊变形',items:[
+        {tex:'\\sin 3\\alpha=3\\sin\\alpha-4\\sin^3\\alpha'},
+        {tex:'\\cos 3\\alpha=4\\cos^3\\alpha-3\\cos\\alpha'},
+        {tex:'\\tan 3\\alpha=\\dfrac{3\\tan\\alpha-\\tan^3\\alpha}{1-3\\tan^2\\alpha}'},
+        {tex:'1\\pm\\sin 2\\alpha=(\\sin\\alpha\\pm\\cos\\alpha)^2'},
+        {tex:'\\sin\\alpha\\pm\\cos\\alpha=\\sqrt{2}\\,\\sin\\left(\\alpha\\pm\\dfrac{\\pi}{4}\\right)'}
+      ]},
+      {title:'积化和差',items:[
+        {tex:'\\sin\\alpha\\cos\\beta=\\dfrac{1}{2}[\\sin(\\alpha+\\beta)+\\sin(\\alpha-\\beta)]'},
+        {tex:'\\cos\\alpha\\sin\\beta=\\dfrac{1}{2}[\\sin(\\alpha+\\beta)-\\sin(\\alpha-\\beta)]'},
+        {tex:'\\cos\\alpha\\cos\\beta=\\dfrac{1}{2}[\\cos(\\alpha+\\beta)+\\cos(\\alpha-\\beta)]'},
+        {tex:'\\sin\\alpha\\sin\\beta=-\\dfrac{1}{2}[\\cos(\\alpha+\\beta)-\\cos(\\alpha-\\beta)]'}
+      ]},
+      {title:'和差化积',items:[
+        {tex:'\\sin A+\\sin B=2\\sin\\dfrac{A+B}{2}\\cos\\dfrac{A-B}{2}'},
+        {tex:'\\sin A-\\sin B=2\\cos\\dfrac{A+B}{2}\\sin\\dfrac{A-B}{2}'},
+        {tex:'\\cos A+\\cos B=2\\cos\\dfrac{A+B}{2}\\cos\\dfrac{A-B}{2}'},
+        {tex:'\\cos A-\\cos B=-2\\sin\\dfrac{A+B}{2}\\sin\\dfrac{A-B}{2}'}
+      ]},
+      {title:'辅助角 / 正余弦定理',items:[
+        {tex:'a\\sin x+b\\cos x=\\sqrt{a^2+b^2}\\,\\sin(x+\\varphi)',
+         note:'其中 \\tan\\varphi=\\dfrac{b}{a}'},
+        {tex:'\\dfrac{a}{\\sin A}=\\dfrac{b}{\\sin B}=\\dfrac{c}{\\sin C}=2R'},
+        {tex:'a^2=b^2+c^2-2bc\\cos A'},
+        {tex:'S=\\dfrac{1}{2}ab\\sin C'}
+      ]}
+    ]
+  },
+  {
+    key:'deriv', name:'导数公式',
+    groups:[
+      {title:'基本初等函数',items:[
+        {tex:"(C)'=0"},
+        {tex:"(x^{n})'=n\\,x^{n-1}"},
+        {tex:"(\\sin x)'=\\cos x"},
+        {tex:"(\\cos x)'=-\\sin x"},
+        {tex:"(\\tan x)'=\\sec^2 x=\\dfrac{1}{\\cos^2 x}"},
+        {tex:"(\\cot x)'=-\\csc^2 x=-\\dfrac{1}{\\sin^2 x}"},
+        {tex:"(\\sec x)'=\\sec x\\tan x"},
+        {tex:"(\\csc x)'=-\\csc x\\cot x"},
+        {tex:"(a^{x})'=a^{x}\\ln a"},
+        {tex:"(e^{x})'=e^{x}"},
+        {tex:"(\\log_a x)'=\\dfrac{1}{x\\ln a}"},
+        {tex:"(\\ln x)'=\\dfrac{1}{x}"}
+      ]},
+      {title:'反三角函数',items:[
+        {tex:"(\\arcsin x)'=\\dfrac{1}{\\sqrt{1-x^2}}"},
+        {tex:"(\\arccos x)'=-\\dfrac{1}{\\sqrt{1-x^2}}"},
+        {tex:"(\\arctan x)'=\\dfrac{1}{1+x^2}"},
+        {tex:"(\\operatorname{arccot}x)'=-\\dfrac{1}{1+x^2}"}
+      ]},
+      {title:'运算法则',items:[
+        {tex:"(u\\pm v)'=u'\\pm v'"},
+        {tex:"(uv)'=u'v+uv'"},
+        {tex:"\\left(\\dfrac{u}{v}\\right)'=\\dfrac{u'v-uv'}{v^2}"},
+        {tex:"[f(g(x))]'=f'(g(x))\\cdot g'(x)",note:'链式法则'}
+      ]},
+      {title:'高阶与常用结论',items:[
+        {tex:"(\\sin x)^{(n)}=\\sin\\left(x+\\dfrac{n\\pi}{2}\\right)"},
+        {tex:"(e^{ax})^{(n)}=a^{n}e^{ax}"},
+        {tex:"(x^{n})^{(n)}=n!"}
+      ]}
+    ]
+  },
+  {
+    key:'recip', name:'倒数与常用变形',
+    groups:[
+      {title:'倒数关系',items:[
+        {tex:'\\sin\\alpha\\csc\\alpha=1',note:'\\csc\\alpha=\\dfrac{1}{\\sin\\alpha}'},
+        {tex:'\\cos\\alpha\\sec\\alpha=1',note:'\\sec\\alpha=\\dfrac{1}{\\cos\\alpha}'},
+        {tex:'\\tan\\alpha\\cot\\alpha=1',note:'\\cot\\alpha=\\dfrac{1}{\\tan\\alpha}'}
+      ]},
+      {title:'常用凑微分（积分用）',items:[
+        {tex:'\\dfrac{1}{\\cos^2 x}=1+\\tan^2 x'},
+        {tex:'\\dfrac{1}{\\sin^2 x}=1+\\cot^2 x'},
+        {tex:'\\dfrac{dx}{x^2+a^2}=d\\left(\\dfrac{1}{a}\\arctan\\dfrac{x}{a}\\right)'},
+        {tex:'\\dfrac{dx}{a^2-x^2}=\\dfrac{1}{2a}\\ln\\left|\\dfrac{a+x}{a-x}\\right|+C'}
+      ]},
+      {title:'代数变形',items:[
+        {tex:'a^3\\pm b^3=(a\\pm b)(a^2\\mp ab+b^2)',note:'立方和/差'},
+        {tex:'(a+b)^2=a^2+2ab+b^2'},
+        {tex:'(a-b)^2=a^2-2ab+b^2'},
+        {tex:'a^2-b^2=(a+b)(a-b)',note:'平方差'}
+      ]}
+    ]
+  },
+  {
+    key:'phys', name:'物理公式',
+    groups:[
+      {title:'运动学（初中·高中）',items:[
+        {tex:'v=\\dfrac{s}{t}',note:'匀速直线运动'},
+        {tex:'v=v_0+at',note:'速度公式'},
+        {tex:'s=v_0t+\\dfrac{1}{2}at^2'},
+        {tex:'v^2-v_0^2=2as'},
+        {tex:'s=\\dfrac{v_0+v}{2}t',note:'平均速度'},
+        {tex:'h=\\dfrac{1}{2}gt^2',note:'自由落体'},
+        {tex:'v=gt'},
+        {tex:'v^2=2gh'},
+        {tex:'v_y=gt,\\quad x=v_0t,\\quad y=\\dfrac{1}{2}gt^2',note:'平抛运动'}
+      ]},
+      {title:'力与牛顿定律',items:[
+        {tex:'F=ma',note:'牛顿第二定律'},
+        {tex:'G=mg'},
+        {tex:'f=\\mu N',note:'滑动摩擦力'},
+        {tex:'F=-kx',note:'胡克定律'},
+        {tex:'F_1+F_2>F>|F_1-F_2|',note:'合力范围'},
+        {tex:'F=\\sqrt{F_1^2+F_2^2+2F_1F_2\\cos\\theta}'}
+      ]},
+      {title:'压强与浮力（初中）',items:[
+        {tex:'p=\\dfrac{F}{S}'},
+        {tex:'p=\\rho gh',note:'液体压强'},
+        {tex:'F_{\\text{浮}}=\\rho_{\\text{液}}gV_{\\text{排}}',note:'阿基米德原理'},
+        {tex:'F_{\\text{浮}}=G_{\\text{物}}',note:'漂浮/悬浮'},
+        {tex:'\\rho=\\dfrac{m}{V}'},
+        {tex:'F_1L_1=F_2L_2',note:'杠杆平衡'}
+      ]},
+      {title:'功、能与功率',items:[
+        {tex:'W=Fs\\cos\\theta'},
+        {tex:'W=Fs',note:'力与位移同向'},
+        {tex:'P=\\dfrac{W}{t}=Fv'},
+        {tex:'E_k=\\dfrac{1}{2}mv^2'},
+        {tex:'E_p=mgh'},
+        {tex:'W_{\\text{合}}=\\Delta E_k',note:'动能定理'},
+        {tex:'E_{k1}+E_{p1}=E_{k2}+E_{p2}',note:'机械能守恒'},
+        {tex:'\\eta=\\dfrac{W_{\\text{有用}}}{W_{\\text{总}}}\\times100\\%',note:'机械效率'}
+      ]},
+      {title:'动量与碰撞',items:[
+        {tex:'p=mv'},
+        {tex:'Ft=\\Delta p',note:'动量定理'},
+        {tex:'m_1v_1+m_2v_2=m_1v_1\'+m_2v_2\'',note:'动量守恒'},
+        {tex:'m_1v_1=\\left(m_1+m_2\\right)v',note:'完全非弹性碰撞'}
+      ]},
+      {title:'圆周运动与万有引力',items:[
+        {tex:'v=\\dfrac{2\\pi r}{T}=\\omega r'},
+        {tex:'a=\\dfrac{v^2}{r}=\\omega^2r'},
+        {tex:'F=m\\dfrac{v^2}{r}=m\\omega^2r'},
+        {tex:'F=G\\dfrac{Mm}{r^2}'},
+        {tex:'G\\dfrac{Mm}{r^2}=m\\dfrac{v^2}{r}',note:'天体做圆轨道'},
+        {tex:'\\dfrac{r^3}{T^2}=\\dfrac{GM}{4\\pi^2}',note:'开普勒第三定律'},
+        {tex:'v_1=\\sqrt{gR}',note:'第一宇宙速度'}
+      ]},
+      {title:'电场与电路',items:[
+        {tex:'F=k\\dfrac{q_1q_2}{r^2}'},
+        {tex:'E=\\dfrac{F}{q}'},
+        {tex:'U=Ed',note:'匀强电场'},
+        {tex:'W=qU'},
+        {tex:'I=\\dfrac{U}{R}',note:'欧姆定律'},
+        {tex:'R=\\rho\\dfrac{L}{S}',note:'电阻定律'},
+        {tex:'P=UI=I^2R=\\dfrac{U^2}{R}'},
+        {tex:'Q=I^2Rt',note:'焦耳定律'},
+        {tex:'\\dfrac{1}{R}=\\dfrac{1}{R_1}+\\dfrac{1}{R_2}',note:'并联'}
+      ]},
+      {title:'磁场与电磁感应',items:[
+        {tex:'F=BIL\\sin\\theta',note:'安培力'},
+        {tex:'F=qvB\\sin\\theta',note:'洛伦兹力'},
+        {tex:'r=\\dfrac{mv}{qB}',note:'圆周半径'},
+        {tex:'T=\\dfrac{2\\pi m}{qB}',note:'回旋周期'},
+        {tex:'\\Phi=BS'},
+        {tex:'E=n\\dfrac{\\Delta\\Phi}{\\Delta t}',note:'法拉第定律'},
+        {tex:'E=BLv',note:'切割磁感线'}
+      ]},
+      {title:'振动与波',items:[
+        {tex:'v=\\dfrac{\\lambda}{T}=\\lambda f'},
+        {tex:'T=2\\pi\\sqrt{\\dfrac{L}{g}}',note:'单摆'},
+        {tex:'T=2\\pi\\sqrt{\\dfrac{m}{k}}',note:'弹簧振子'}
+      ]},
+      {title:'热学',items:[
+        {tex:'Q=cm\\Delta t',note:'吸放热'},
+        {tex:'Q=mL',note:'熔化/汽化潜热'},
+        {tex:'\\dfrac{pV}{T}=C',note:'理想气体'},
+        {tex:'p_1V_1=p_2V_2',note:'等温'}
+      ]},
+      {title:'光学',items:[
+        {tex:'n=\\dfrac{c}{v}'},
+        {tex:'n_1\\sin i=n_2\\sin r',note:'折射定律'},
+        {tex:'\\dfrac{1}{f}=\\dfrac{1}{u}+\\dfrac{1}{v}',note:'透镜成像'}
+      ]},
+      {title:'近代物理',items:[
+        {tex:'E=mc^2'},
+        {tex:'E=h\\nu'},
+        {tex:'E_k=h\\nu-W_0',note:'光电效应'},
+        {tex:'p=\\dfrac{h}{\\lambda}',note:'德布罗意波'}
+      ]}
+    ]
+  }
+];
+
+let formulaCardEl=null;
+function formulaBookClose(){
+  if(formulaCardEl){formulaCardEl.classList.remove('show');}
+  const btn=document.getElementById('formulaBookTool');
+  if(btn)btn.classList.remove('active');
+}
+function openFormulaBook(anchor){
+  const btn=anchor||document.getElementById('formulaBookTool');
+  // 已经开着就关（和工具栏其它面板一致：点第二次收起）
+  if(formulaCardEl&&formulaCardEl.classList.contains('show')){formulaBookClose();return;}
+  closeAllPanels&&closeAllPanels();
+  formulaBookClose();
+  if(!formulaCardEl){
+    formulaCardEl=document.createElement('div');
+    formulaCardEl.className='formula-card';
+    formulaCardEl.innerHTML=
+      '<div class="fb-head">'
+      +  '<h4>公式大全</h4>'
+      +  '<span class="fb-sub">点任意一条插入到画布</span>'
+      +  '<button class="fb-close" title="关闭">×</button>'
+      +'</div>'
+      +'<div class="fb-tabs"></div>'
+      +'<div class="fb-body"></div>';
+    toolbar.appendChild(formulaCardEl);
+    formulaCardEl.querySelector('.fb-close').onclick=()=>formulaBookClose();
+    bindFormulaBookScroll(formulaCardEl.querySelector('.fb-body'));
+    // 点面板内部不冒泡到 document（避免被"点空白关闭"的逻辑收掉）
+    formulaCardEl.addEventListener('pointerdown',e=>e.stopPropagation());
+    formulaCardEl.addEventListener('click',e=>e.stopPropagation());
+  }
+  // 模块标签
+  const tabs=formulaCardEl.querySelector('.fb-tabs');
+  tabs.innerHTML='';
+  FORMULA_BOOK.forEach((mod,i)=>{
+    const b=document.createElement('button');
+    b.className='fb-tab'+(i===0?' sel':'');
+    b.textContent=mod.name;
+    b.dataset.key=mod.key;
+    b.onclick=()=>{
+      tabs.querySelectorAll('.fb-tab').forEach(x=>x.classList.remove('sel'));
+      b.classList.add('sel');
+      renderFormulaBody(mod.key);
+    };
+    tabs.appendChild(b);
+  });
+  renderFormulaBody(FORMULA_BOOK[0].key);
+  formulaCardEl.classList.add('show');
+  if(btn)btn.classList.add('active');
+  // 定位：面板挂在 toolbar 里，靠左/右边界钳制。
+  // 非 fixed 分支会把 top 清空，正好回到 CSS 里的 calc(100% + 6px)。
+  placePanelInToolbar(formulaCardEl,btn||formulaCardEl);
+}
+
+function renderFormulaBody(key){
+  const box=formulaCardEl&&formulaCardEl.querySelector('.fb-body');
+  if(!box)return;
+  const mod=FORMULA_BOOK.find(m=>m.key===key);
+  box.innerHTML='';
+  if(!mod){box.innerHTML='<div class="fb-empty">没有这个模块</div>';return;}
+  mod.groups.forEach(g=>{
+    const wrap=document.createElement('div');
+    wrap.className='fb-group';
+    const h=document.createElement('h5');
+    h.textContent=g.title;
+    wrap.appendChild(h);
+    g.items.forEach(item=>{
+      const row=document.createElement('div');
+      row.className='fb-item';
+      row.title='点击插入';
+      const mf=document.createElement('math-field');
+      mf.setAttribute('read-only','');
+      // ★ 必须在挂到 DOM 之前用 setAttribute 写 value：
+      //   先 append 再赋 .value 时，这一批只读实例不会排版（量到宽度 0，一片空白，
+      //   实测踩过）。挂载前设 attribute 才能正常渲染。
+      mf.setAttribute('value',item.tex);
+      row.appendChild(mf);
+      // note 是这条公式的中文说明（阿基米德原理、牛顿第二定律之类），
+      // 用普通文字放在右侧，别塞进 MathLive —— 里面混中文会排得很稀。
+      if(item.note){
+        // note 里若还有 LaTeX（少数几条是补充式子），同样用 math-field 排；
+        // 纯中文说明直接用普通文字，别塞进 MathLive（中文在数学排版里很稀）。
+        if(/\\/.test(item.note)){
+          const nm=document.createElement('math-field');
+          nm.className='fb-notemath';
+          nm.setAttribute('read-only','');
+          nm.setAttribute('value',item.note);
+          row.appendChild(nm);
+        }else{
+          const nt=document.createElement('span');
+          nt.className='fb-note';
+          nt.textContent=item.note;
+          row.appendChild(nt);
+        }
+      }
+      const use=document.createElement('span');
+      use.className='fb-use';
+      use.textContent='插入';
+      row.appendChild(use);
+      const doInsert=()=>insertFormulaFromBook(item.tex);
+      row.addEventListener('pointerdown',e=>{e.stopPropagation();});
+      row.addEventListener('click',e=>{e.stopPropagation();doInsert();});
+      wrap.appendChild(row);
+    });
+    box.appendChild(wrap);
+  });
+}
+
+// 公式大全内容区的手势滚动。
+// 为什么不用原生滚动：面板里 90% 的像素是 MathLive 实例，它们自己会抢
+// touch 事件，真机上手指按在公式上往上推经常一点不动（用户报「手机端
+// 滑动要能拖着滑」）。这里用 pointer 事件自己算位移，再带一段惯性，
+// 手指按在任何子元素上都能拖，跟手且不依赖浏览器默认行为。
+// 判定点击：按下到抬起位移 < 6px 才算点击，交给 .fb-item 自己的 click。
+function bindFormulaBookScroll(box){
+  if(!box||box.dataset.scrollBound)return;
+  box.dataset.scrollBound='1';
+  let drag=null, lastT=0, v=0, raf=0;
+  const stopGlide=()=>{if(raf){cancelAnimationFrame(raf);raf=0;}};
+  const glide=()=>{
+    // 惯性：速度按 0.94/帧 衰减，掉到 0.4px/帧 以下就停
+    v*=0.94;
+    if(Math.abs(v)<0.4){raf=0;return;}
+    box.scrollTop-=v;
+    raf=requestAnimationFrame(glide);
+  };
+  // ★ 必须用捕获阶段：每条 .fb-item 自己都挂了 pointerdown 的 stopPropagation
+  //   （防止点到公式时被"点空白关闭面板"收掉），冒泡阶段根本收不到。
+  box.addEventListener('pointerdown',ev=>{
+    if(ev.pointerType==='mouse'&&ev.button!==0)return;
+    stopGlide();
+    drag={id:ev.pointerId,y:ev.clientY,startY:ev.clientY,moved:0};
+    lastT=performance.now();v=0;
+    try{box.setPointerCapture(ev.pointerId);}catch(_){}
+  },true);
+  box.addEventListener('pointermove',ev=>{
+    if(!drag||ev.pointerId!==drag.id)return;
+    const dy=ev.clientY-drag.y;
+    drag.y=ev.clientY;
+    // 位移够大就当拖动：拦住默认行为，避免被当成点击/长按选中
+    if(Math.abs(ev.clientY-drag.startY)>4){
+      drag.moved=1;
+      ev.preventDefault();
+      ev.stopPropagation();
+    }
+    box.scrollTop-=dy;
+    const now=performance.now();
+    const dt=Math.max(1,now-lastT);
+    v=dy/dt*16;            // 折算成 px/帧
+    lastT=now;
+  },true);   // 同上：捕获阶段，别被 MathLive / .fb-item 的 stopPropagation 挡掉
+  const end=ev=>{
+    if(!drag||(ev&&ev.pointerId!==drag.id))return;
+    const wasDrag=drag.moved;
+    drag=null;
+    if(wasDrag){
+      // 松手还在滑：真机上离手后别立刻停，带一点惯性更自然
+      if(Math.abs(v)>1)raf=requestAnimationFrame(glide);
+      // 拖动结束时把随后那次 click 吃掉，否则会误插入公式
+      box.dataset.swallowClick='1';
+      setTimeout(()=>{delete box.dataset.swallowClick;},80);
+    }
+  };
+  box.addEventListener('pointerup',end,true);
+  box.addEventListener('pointercancel',end,true);
+  // 拖动后紧跟的 click 吞掉：不然手一滑就把当前那条公式插进画布了
+  box.addEventListener('click',ev=>{
+    if(box.dataset.swallowClick){
+      delete box.dataset.swallowClick;
+      ev.stopPropagation();
+      ev.preventDefault();
+    }
+  },true);
+  // 桌面滚轮照旧（原生 overflow-y:auto 在没被 touch-action 拦的地方仍可用）
+  box.addEventListener('wheel',ev=>{stopGlide();},{passive:true});
+}
+
+// 把公式大全里的一条插到画布：和「插入公式」走同一条路径（含位置与撤销）
+function insertFormulaFromBook(tex){
+  const latex=String(tex||'').trim();
+  if(!latex)return;
+  const r=canvasWrap.getBoundingClientRect();
+  // 落点：视口中心偏左上，多条依次往下错开，避免叠在一起
+  const cx=r.width/2, cy=r.height/2;
+  const w=screenToWorld(cx,cy);
+  let wx=w.x-120, wy=w.y-40;
+  // 找一个附近没被占用的位置
+  for(let k=0;k<12;k++){
+    const occupied=[...objLayer.querySelectorAll('.math-obj')].some(el=>{
+      const x=parseFloat(el.dataset.x||'0'), y=parseFloat(el.dataset.y||'0');
+      return Math.abs(x-wx)<90&&Math.abs(y-wy)<36;
+    });
+    if(!occupied)break;
+    wy+=52;
+  }
+  pushUndo();
+  const el=createMathObj(wx,wy,latex);
+  if(!el){toast('插入失败');return;}
+  selectObj(null);
+  markCanvasDirty();
+  // 面板几乎盖住整个画布，插完就收起，让用户直接看到结果
+  formulaBookClose();
+  toast('已插入公式');
+}
+
 // 识别密钥设置面板（挂在「更多」里，也由识别流程自动调起）
 function openRecogSettings(){
   document.querySelectorAll('.recog-card').forEach(n=>n.remove());
   const cfg=recogCfgGet();
+  const esc=v=>String(v||'').replace(/"/g,'&quot;');
   const card=document.createElement('div');
   card.className='recog-card';
   card.innerHTML=''
     +'<h4>手写识别设置</h4>'
-    +'<div class="rc-sub">填入百度智能云的 API Key / Secret Key（只存在本机）</div>'
+    +'<div class="rc-sub">填智谱 Key 最省事，能认文字＋公式混排；只填百度只能认公式</div>'
+    +'<p class="rc-tag">智谱 GLM-4V-Flash（推荐）</p>'
     +'<div class="rc-preview">'
-    +'  <input id="rcApiKey" placeholder="API Key" style="width:100%;border:none;outline:none;background:transparent;font-family:inherit;font-size:13px;margin-bottom:8px" value="'+(cfg.apiKey||'').replace(/"/g,'&quot;')+'">'
-    +'  <input id="rcSecretKey" placeholder="Secret Key" style="width:100%;border:none;outline:none;background:transparent;font-family:inherit;font-size:13px" value="'+(cfg.secretKey||'').replace(/"/g,'&quot;')+'">'
+    +'  <input id="rcZhipuKey" class="rc-field" placeholder="智谱 API Key" value="'+esc(cfg.zhipuKey)+'">'
     +'</div>'
+    +'<p class="rc-tag">百度智能云（备用，仅公式）</p>'
+    +'<div class="rc-preview">'
+    +'  <input id="rcApiKey" class="rc-field" placeholder="API Key" value="'+esc(cfg.apiKey)+'">'
+    +'  <input id="rcSecretKey" class="rc-field" placeholder="Secret Key" value="'+esc(cfg.secretKey)+'">'
+    +'</div>'
+    +'<p class="rc-tag">转发代理（仅网页版需要）</p>'
+    +'<div class="rc-preview">'
+    +'  <input id="rcProxyUrl" class="rc-field" placeholder="http://127.0.0.1:8900" value="'+esc(cfg.proxyUrl)+'">'
+    +'</div>'
+    +'<div class="rc-sub">浏览器不允许跨域直连，网页版要开本地代理：'
+    +'<code>python _collab/scripts/recog-proxy.py</code>。安卓 App 不需要填。</div>'
     +'<div class="rc-err" id="rcErr"></div>'
     +'<div class="rc-actions">'
     +'  <button id="rcCancel">取消</button>'
@@ -2283,13 +3166,24 @@ function openRecogSettings(){
   card.style.top='90px';
   card.querySelector('#rcCancel').onclick=()=>card.remove();
   card.querySelector('#rcInsert').onclick=()=>{
+    const zk=card.querySelector('#rcZhipuKey').value.trim();
     const id=card.querySelector('#rcApiKey').value.trim();
     const key=card.querySelector('#rcSecretKey').value.trim();
-    if(!id||!key){card.querySelector('#rcErr').textContent='两项都要填';return;}
-    recogCfgSet({apiKey:id,secretKey:key});
+    const proxy=card.querySelector('#rcProxyUrl').value.trim();
+    // 百度两项必须成对；只填一个说明填错了，直接拦住
+    if(!!id!==!!key){
+      card.querySelector('#rcErr').textContent='百度的 API Key 和 Secret Key 要一起填（不想用百度就都留空）';
+      return;
+    }
+    if(!zk&&!id){
+      card.querySelector('#rcErr').textContent='至少填一个智谱 Key';
+      return;
+    }
+    recogCfgSet({zhipuKey:zk,apiKey:id,secretKey:key,proxyUrl:proxy});
     __bdToken={token:'',exp:0};   // 换 key 后旧 token 作废
+    resetProxyProbe();            // 代理地址可能变了，重新探测
     card.remove();
-    toast('已保存百度密钥');
+    toast(zk?'已保存智谱密钥'+(id?'和百度密钥':''):'已保存百度密钥');
   };
 }
 
@@ -2867,6 +3761,8 @@ function saveCanvasToNote(){
   // 矢量存储：比 PNG 小得多，且不绑定缩放级别
   const data=strokes.map(st=>({
     m:st.mode,b:st.brush,c:st.color,s:st.size,a:st.alpha,
+    // o=归属图片的 ownerId；没有归属的（空格子上写的）不写这个字段，省空间
+    ...(st.owner?{o:st.owner}:{}),
     p:st.pts.map(q=>[Math.round(q.x*100)/100,Math.round(q.y*100)/100,Math.round(q.w*100)/100])
   }));
   try{
@@ -2894,6 +3790,8 @@ function loadCanvasFromNote(n){
   if(n&&Array.isArray(n.strokes)&&n.strokes.length){
     strokes=n.strokes.map(d=>({
       mode:d.m,brush:d.b,color:d.c,size:d.s,alpha:d.a,
+      // 老存档没有 o 字段 → owner 为 undefined → 永不跟随图片（安全兜底）
+      owner:d.o,
       pts:(d.p||[]).map(q=>({x:q[0],y:q[1],w:q[2]}))
     }));
   }
@@ -3087,6 +3985,101 @@ function clampWorldToViewport(wx,wy,wpx,hpx){
   if(maxWY>=minWY) y=Math.max(minWY,Math.min(wy,maxWY));
   else y=minWY;
   return {x:x,y:y};
+}
+
+// 取对象的「世界矩形」。优先用 DOM 实测尺寸（最贴近用户看到的样子），
+// 但图片 onload 是异步的 —— 刚恢复的笔记里 getBoundingClientRect 可能 0×0，
+// 这时回落到 dataset 里存的尺寸，否则防撞会把这张图当成不存在。
+function objWorldRectOf(el){
+  const r=el.getBoundingClientRect(), cr=canvas.getBoundingClientRect();
+  let w=r.width/scale, h=r.height/scale;
+  if(!(w>1)||!(h>1)){
+    const dw=parseFloat(el.dataset.w||el.dataset.width||'0');
+    const dh=parseFloat(el.dataset.h||'0');
+    const kw=parseFloat(el.dataset.wx||'0'), ky=parseFloat(el.dataset.wy||'0');
+    if(dw>1&&dh>1)return {x:kw,y:ky,w:dw,h:dh};
+    if(dw>1)w=dw;
+  }
+  return {x:(r.left-cr.left-offsetX)/scale, y:(r.top-cr.top-offsetY)/scale, w, h};
+}
+
+// 把「函数标签 + 函数图像」当成一整块摆好：标签在上、图像在下，整块钳进视口，
+// 并且绝不压到已有对象上。修三个长期存在的摆放问题：
+//   1) clampWorldToViewport 的尺寸参数是屏幕像素，调用时必须乘 scale。
+//      忘了乘的话，画布放大后预留空间只有一半，图会跑到屏幕外 —— 表现为
+//      「函数图像生成的位置有时候不一样」。
+//   2) 标签位置以前写死 wy-40（世界单位）。MathLive 是异步排版的，
+//      带分式/根号/上标的公式高度远超 40，标签就被压进图像里。
+//      这里按实测高度摆放，并且允许异步排版后再调一次。
+//   3) 新图直接落在点击处，正好会盖住已有的函数图像 —— 用户描述为
+//      「函数会卡进图像里面」。这里和已有对象求交，撞到就整块往下让开。
+function layoutPlotBlock(plotEl,labelEl,anchorX,anchorY,gap,avoid){
+  const s=scale||1;
+  const g=(gap==null?8:gap);
+  let labelH=0,labelW=0;
+  if(labelEl&&labelEl.isConnected){
+    const r=labelEl.getBoundingClientRect();
+    labelH=Math.max(0,r.height/s);
+    labelW=Math.max(0,r.width/s);
+  }
+  const blockW=Math.max(PLOT_W,labelW);
+  const blockH=labelH+(labelH>0?g:0)+PLOT_H;
+
+  // ★ 整块的世界坐标只在第一次算，之后一直沿用（存在 plotEl 上）。
+  // 不能在每次重排时重算：MathLive 异步排版后我们还会再调几次，
+  // 而 panBlockIntoView 可能已经平移过视图 —— clamp 依赖 offsetY，
+  // 重算就会算出不同的位置，图看着"自己跑了"，还会越移越偏。
+  let bx,by;
+  if(plotEl.dataset.blkX!=null&&plotEl.dataset.blkY!=null){
+    bx=parseFloat(plotEl.dataset.blkX);
+    by=parseFloat(plotEl.dataset.blkY);
+  }else{
+    const pos=clampWorldToViewport(anchorX,anchorY,blockW*s,blockH*s);
+    bx=pos.x;by=pos.y;
+    // 防撞：拿已有对象的框，整块往下让位（只往下，不左右乱跑 ——
+    // 左右乱跳比压住一点更容易让人找不到图）
+    if(avoid!==false){
+      const skip=new Set([plotEl,labelEl]);
+      const rects=[...document.querySelectorAll('#objLayer .obj, #imgLayer .obj')]
+        .filter(el=>!skip.has(el)&&el.isConnected)
+        .map(objWorldRectOf).filter(r=>r.w>0&&r.h>0);
+      for(let guard=0;guard<60;guard++){
+        let lowest=null;
+        for(const r of rects){
+          if(bx<r.x+r.w&&bx+blockW>r.x&&by<r.y+r.h&&by+blockH>r.y){
+            if(lowest===null||r.y+r.h>lowest)lowest=r.y+r.h;
+          }
+        }
+        if(lowest===null)break;
+        by=lowest+g;
+      }
+    }
+    plotEl.dataset.blkX=String(bx);
+    plotEl.dataset.blkY=String(by);
+  }
+
+  if(labelEl)placeObj(labelEl,bx,by);
+  placeObj(plotEl,bx,by+(labelH>0?labelH+g:0));
+  return {x:bx,y:by};
+}
+
+// 把整块平移进可视区：只动视图 offset，不改世界坐标。
+// 幂等 —— 每次都按当前实际屏幕位置算，位置已经合格就不动，不会累积漂移。
+function panBlockIntoView(plotEl,labelEl){
+  if(!plotEl||!plotEl.isConnected)return;
+  const els=[plotEl,labelEl].filter(Boolean);
+  let top=Infinity,bottom=-Infinity;
+  els.forEach(el=>{const r=el.getBoundingClientRect();top=Math.min(top,r.top);bottom=Math.max(bottom,r.bottom);});
+  if(!isFinite(top)||!isFinite(bottom))return;
+  const wr=canvasWrap.getBoundingClientRect();
+  const topSafe=wr.top+64;          // 顶栏 + 工具栏下沿的安全距离
+  const bottomSafe=wr.bottom-8;
+  let dy=0;
+  if(bottom>bottomSafe)dy=bottomSafe-bottom;      // 先保证底边可见
+  if(top+dy<topSafe)dy=topSafe-top;               // 再保证顶边可见（顶边优先）
+  if(Math.abs(dy)<0.5)return;
+  offsetY+=dy;
+  if(typeof redrawAll==='function')redrawAll();
 }
 
 // 对象右下角定位用的世界坐标
@@ -3296,14 +4289,16 @@ function attachObjBehavior(el,kind){
       }
       el.remove();selectObj(null);
     });
-    // 函数图像默认带求导按钮（函数标签的按钮在插入时按需补挂）
-    if(kind==='plot')addDerivButton(host);
+    // 函数图像默认带求导/求原函数按钮（函数标签的按钮在插入时按需补挂）
+    if(kind==='plot')addCalcButtons(host);
   }
   mountHandles(el);
 
   el.addEventListener('pointerdown',ev=>{
     if(ev.target.classList.contains('obj-handle')||ev.target.classList.contains('obj-del')
-       ||ev.target.classList.contains('obj-deriv')||ev.target.classList.contains('math-plotbtn'))return;
+       ||ev.target.classList.contains('obj-deriv')
+       ||ev.target.classList.contains('math-plotbtn')
+       ||ev.target.classList.contains('math-integbtn'))return;
     // 手势分工：笔（pointerType==='pen'）永远只写字，不拖动对象。
     // 对象层 z=3 盖住画布 z=2，笔落在对象上会被 startDrag 抢走 → 笔画不出来。
     // 这里把事件转交画布，并让画布捕获指针，后续 move/up 才能连续。
@@ -3429,6 +4424,357 @@ function addDerivButton(host){
   btn.addEventListener('pointerdown',ev=>ev.stopPropagation());
   btn.addEventListener('click',ev=>{ev.stopPropagation();deriveFromEl(host);});
 }
+
+// 从对象上取被积函数
+function integrandOf(host){
+  const inner=host.querySelector('.txt-inner');
+  if(inner)return parseFuncText(inner.textContent);
+  if(host._mathField)return parseFuncText(host._mathField.value);
+  if(host.dataset.expr)return {parsed:host.dataset.expr,varName:host.dataset.varName||'x'};
+  return null;
+}
+
+// 把一行结果公式插到 host 下方（只插入公式，不自动画图 —— 要不要图由用户点按钮决定）
+function insertResultMathObj(host,labelLatex){
+  const hostPlot=host.classList.contains('plot-obj')?host
+    :document.querySelector('.plot-obj[data-link-id="'+(host.dataset.linkId||'')+'"]');
+  const anchorEl=hostPlot||host;
+  const ar=objWorldRectOf(anchorEl);
+  const AX_GAP=24;
+  const ax=ar.x, ay=ar.y+ar.h+AX_GAP;
+
+  pushUndo();
+  const labelEl=createMathObj(ax,ay,labelLatex,{color:'#1E88E5'});
+  if(!labelEl)return null;
+  // 结果往下让开已有对象，避免压在别的公式/图像上
+  {
+    const blockW=Math.max(120,(labelEl.getBoundingClientRect().width/(scale||1))+8);
+    const blockH=labelEl.getBoundingClientRect().height/(scale||1);
+    const rects=[...document.querySelectorAll('#objLayer .obj, #imgLayer .obj')]
+      .filter(el=>el!==labelEl&&el.isConnected)
+      .map(objWorldRectOf).filter(r=>r.w>0&&r.h>0);
+    let by=ay;
+    for(let guard=0;guard<60;guard++){
+      let lowest=null;
+      for(const r of rects){
+        if(ax<r.x+r.w&&ax+blockW>r.x&&by<r.y+r.h&&by+blockH>r.y){
+          if(lowest===null||r.y+r.h>lowest)lowest=r.y+r.h;
+        }
+      }
+      if(lowest===null)break;
+      by=lowest+8;
+    }
+    if(by!==ay)placeObj(labelEl,ax,by);
+  }
+  panBlockIntoView(labelEl,null);
+  // 排版是异步的，高度可能变，再摆一次保证不压到下面
+  requestAnimationFrame(()=>{if(labelEl.isConnected)panBlockIntoView(labelEl,null);});
+  selectObj(null);
+  return labelEl;
+}
+
+function integrateFromEl(host){
+  const src=integrandOf(host);
+  if(!src){toast('无法识别函数');return;}
+  const v=src.varName||'x';
+  let res=null;
+  try{res=integrateExpr(src.parsed,v);}catch(_){res=null;}
+  if(!res){
+    toast('这个函数积不出初等原函数（或暂不支持），换个形式试试');
+    return;
+  }
+  // 原函数标签用 LaTeX 渲染，和导函数标签保持一致的显示风格
+  let tex;
+  try{
+    tex=tidyMathTex(math.parse(res.expr).toTex({parenthesis:'auto',implicit:'hide'}));
+  }catch(_){
+    tex=beautifyExpr(res.expr);
+  }
+  const labelLatex='\\int '+latexOfIntegrand(host)+'\\,d'+v+' = '+tex+'+C';
+  if(!insertResultMathObj(host,labelLatex)){toast('插入失败');return;}
+  toast('原函数：'+beautifyExpr(res.expr)+' + C（想要图像点它上面的按钮）');
+}
+
+// ── 积分式子上的按钮：直接「求值」 ──
+// 判断一个公式对象本身是不是积分式（含 ∫ / \int）。积分式再点"求原函数"
+// 没有意义（已经是积分了），所以按钮换成「求值」。
+function hostIsIntegral(host){
+  if(!host)return false;
+  let s='';
+  try{
+    if(host._mathField)s=host._mathField.value||'';
+    else{const inner=host.querySelector('.txt-inner');s=inner?inner.textContent:'';}
+  }catch(_){}
+  if(!s&&host.dataset&&host.dataset.expr)s=host.dataset.expr;
+  return /\\int|∫/.test(String(s||''));
+}
+
+// 取公式对象当前的 LaTeX/文本内容
+function hostMathSource(host){
+  try{
+    if(host._mathField)return host._mathField.value||'';
+    const inner=host.querySelector('.txt-inner');
+    if(inner)return inner.textContent||'';
+  }catch(_){}
+  return host.dataset.expr||'';
+}
+
+// 对积分式子求值：能在上方原式上直接算出来就插入结果
+function evalIntegralFromEl(host){
+  const raw=hostMathSource(host);
+  // 已经有等号（之前算过）就取等号左边，避免把结果当被积函数又算一遍
+  let src=raw;
+  if(src.includes('=')){
+    const L=src.split('=')[0];
+    if(/\\int|∫/.test(L))src=L;
+  }
+  const r=solveIntegralInput(src);
+  if(!r){
+    // 区分两种失败：定积分给了上下限却算不出 → 多半是区间内有奇点；
+    // 不定积分算不出 → 大多数情况是「没有初等原函数」，这是数学事实，不是软件缺陷。
+    const isDef=/_[{^]|\^\{/.test(src)&&/(\\int|∫)\s*_/.test(src);
+    toast(isDef
+      ?'这个定积分算不出（区间内可能有奇点，函数无定义）'
+      :'求不出初等原函数（如 e^(x²)、sin(x²)/x 这类本身就没有）');
+    return;
+  }
+  // ★ 直接把这个公式本身改成结果（不另外插一行）：
+  //   对同一个积分再点一次"求值"，插新行只会得到两条一模一样的结果。
+  const applyToHost=()=>{
+    try{
+      if(host._mathField){host._mathField.value=r.latex;return true;}
+      const inner=host.querySelector('.txt-inner');
+      if(inner){inner.textContent=r.latex;return true;}
+    }catch(_){}
+    return false;
+  };
+  if(hostIsIntegral(host)&&applyToHost()){
+    toast(r.kind==='def'?'定积分结果':'已求出积分结果');
+    return;
+  }
+  if(!insertResultMathObj(host,r.latex)){toast('插入失败');return;}
+  toast(r.kind==='def'?'定积分结果已插入':'积分结果已插入');
+}
+
+// ============ 「输入框里直接写积分式子就出结果」 ============
+// 支持：\int f(x) dx、∫f(x)dx、∫ f dx、\int_{a}^{b} f dx、int(f,x)
+// 返回 {integrand, varName, a, b} ；不是积分式子返回 null。
+function parseIntegralInput(text){
+  let s=String(text||'').trim();
+  if(!s)return null;
+  // 输入框里可能是 LaTeX（公式键盘输入的），先规整成可读文本
+  s=s.replace(/\\mathrm\s*\{d\s*([a-zA-Z])\}/g,'d$1')
+     .replace(/\\,|\\;|\\ |\\!/g,'')
+     .replace(/\\left|\\right/g,'')
+     .replace(/\\[dt]frac/g,'\\frac')
+     .replace(/\\operatorname\s*\{d\s*([a-zA-Z])\}/g,'d$1');
+  // 值积分记号：\int_a^b
+  const hasIntTok=/(\\int|∫)/.test(s)||/^\s*int\s*\(/.test(s);
+  if(!hasIntTok)return null;
+
+  // int(f, x) 函数写法
+  const fnm=s.match(/^\s*int\s*\(([\s\S]+)\)\s*$/);
+  if(fnm){
+    const parts=splitTopLevel(fnm[1]);
+    if(parts.length>=2){
+      return {integrand:parts[0].trim(),varName:parts[1].trim()||'x',a:null,b:null};
+    }
+  }
+
+  // \int_{a}^{b} ... d x
+  let a=null,b=null;
+  let rest=s;
+  const bounds=rest.match(/^\s*(\\int|∫)\s*_\{([^{}]*)\}\s*\^\{([^{}]*)\}/);
+  if(bounds){
+    a=bounds[2].trim();b=bounds[3].trim();
+    rest=rest.slice(bounds[0].length);
+  }else{
+    rest=rest.replace(/^\s*(\\int|∫)/,'');
+  }
+  // 结尾的 d x / dx / d x 之前的部分是积分表达式
+  const m=rest.match(/^([\s\S]*?)\s*(?:\\,\s*)?d\s*([a-zA-Z])\s*$/);
+  let body,varName;
+  if(m){
+    body=m[1];varName=m[2];
+  }else{
+    // 没有 d x 时按 x 当积分变量
+    body=rest;varName='x';
+  }
+  body=String(body||'').trim();
+  if(!body)return null;
+  return {integrand:body,varName:varName||'x',a:a||null,b:b||null};
+}
+
+// 按最外层逗号切分（忽略括号内的）
+function splitTopLevel(s){
+  const out=[];let depth=0,cur='';
+  for(const ch of String(s||'')){
+    if(ch==='('||ch==='['||ch==='{')depth++;
+    else if(ch===')'||ch===']'||ch==='}')depth--;
+    if(ch===','&&depth<=0){out.push(cur);cur='';}
+    else cur+=ch;
+  }
+  if(cur.trim())out.push(cur);
+  return out;
+}
+
+// 定积分用 Simpson 数值算（原函数求不出来时也能给结果）
+function numericIntegralValue(expr,varName,a,b,n){
+  try{
+    const f=math.compile(expr);
+    const N=n||2000;
+    const h=(b-a)/N;
+    let sum=0;
+    for(let i=0;i<=N;i++){
+      const t=a+i*h;
+      let v;
+      try{v=f.evaluate({[varName]:t});}catch(_){return null;}
+      if(v&&typeof v==='object'&&'re' in v)v=Math.abs(v.im||0)<1e-9?v.re:NaN;
+      if(typeof v!=='number'||!isFinite(v))return null;
+      sum+=v*((i===0||i===N)?1:(i%2?4:2));
+    }
+    return sum*h/3;
+  }catch(_){return null;}
+}
+
+function gcdNum(a,b){a=Math.abs(a);b=Math.abs(b);while(b){[a,b]=[b,a%b];}return a||1;}
+
+// 数值 → LaTeX。整数直接写；有限小数转成最简分数（0.333333 → \frac{1}{3}）。
+// 注意 math.fraction 的 n/d 是 BigInt，不能和 Number 直接比大小。
+function fractionTex(v){
+  const x=Number(v);
+  if(!isFinite(x))return String(v);
+  if(Math.abs(x-Math.round(x))<1e-9)return String(Math.round(x));
+  // 转成分数：用连续分数逼近，误差 < 1e-9 才接受
+  let bestN=0,bestD=1,bestErr=Infinity;
+  for(let d=1;d<=10000&&bestErr>1e-9;d++){
+    const n=Math.round(x*d);
+    const err=Math.abs(x-n/d);
+    if(err<bestErr){bestErr=err;bestN=n;bestD=d;}
+  }
+  if(bestErr>1e-9)return String(round(x));
+  const g=gcdNum(bestN,bestD);
+  const n=bestN/g,d=bestD/g;
+  return d===1?String(n):'\\frac{'+n+'}{'+d+'}';
+}
+
+// `\frac{-A}{B}` → `-\frac{A}{B}`（课本里负号写在分数外面）
+function fixNegativeFraction(tex){
+  return String(tex||'').replace(
+    /\\frac\{-([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{([^{}]*)\}/g,
+    (m,num,den)=>'-\\frac{'+num+'}{'+den+'}');
+}
+
+// 把 `A * -1 / B` 这种写法先规整成 `-A / B`。
+// math.simplify 化简 sin² 的积分会给出 `sin(2*x) * -1 / 4`，
+// 直接 toTex 会渲染成 \frac{\sin(2x)\cdot-1}{4}，课本里没有这种写法。
+function stripTimesMinusOne(s){
+  return String(s||'').replace(
+    /([A-Za-z0-9_]+(?:\s*\^\s*[A-Za-z0-9_]+)?(?:\([^()]*\))?)\s*\*\s*-1(?![\d.])/g,
+    '-($1)');
+}
+
+// 把用户写的积分式子算出来。成功返回 {latex, plain, kind:'indef'|'def'}，失败 null。
+function solveIntegralInput(text){
+  const p=parseIntegralInput(text);
+  if(!p)return null;
+  let integrand=p.integrand;
+  // 用户可能写成 "sqrt(x)" 这种课本写法，也可能写 LaTeX；
+  // latexToExpr 对两者都能吃，但纯文本写法要先补隐式乘法。
+  try{integrand=latexToExpr(integrand);}catch(_){}
+  const v=p.varName;
+  const iTex=textToLatex(integrand);
+  const isDef=(p.a!=null&&p.b!=null);
+
+  // ── 定积分：先试解析原函数，失败就退到数值积分 ──
+  // 这是关键修复：以前解析失败直接返回 null，明明数值能算却说"算不出来"。
+  // 定积分只要函数在区间上连续可积，Simpson 一定能给出数。
+  if(isDef){
+    let A,B;
+    try{
+      A=Number(math.evaluate(latexToExpr(p.a)||p.a));
+      B=Number(math.evaluate(latexToExpr(p.b)||p.b));
+    }catch(_){A=B=NaN;}
+    if(!isFinite(A)||!isFinite(B))return null;
+
+    const aTex=textToLatex(p.a),bTex=textToLatex(p.b);
+
+    // ① 解析路径：F(b)-F(a)
+    const res=integrateExpr(integrand,v);
+    if(res){
+      const pretty=stripTimesMinusOne(res.expr);
+      let tex;
+      try{tex=tidyMathTex(math.parse(pretty).toTex({parenthesis:'auto',implicit:'hide'}));}
+      catch(_){tex=exprToLatex(pretty);}
+      try{
+        const F=math.compile(pretty);
+        const val=t=>{
+          let r;
+          try{r=F.evaluate({[v]:t});}catch(_){return null;}
+          if(r&&typeof r==='object'&&'re' in r)r=Math.abs(r.im||0)<1e-9?r.re:NaN;
+          return typeof r==='number'&&isFinite(r)?r:null;
+        };
+        const fa=val(A),fb=val(B);
+        if(fa!=null&&fb!=null){
+          const num=fb-fa;
+          return {
+            kind:'def',
+            latex:'\\int_{'+aTex+'}^{'+bTex+'} '+iTex+'\\,d'+v+
+                  ' = '+tex+'\\Big|_{'+aTex+'}^{'+bTex+'} = '+fractionTex(num),
+            plain:'∫'+integrand+' d'+v+' = '+fractionTex(num)
+          };
+        }
+      }catch(_){}
+    }
+
+    // ② 数值兜底：没有初等原函数也能给出定积分的值
+    const num=numericIntegralValue(integrand,v,A,B,4000);
+    if(num!=null&&isFinite(num)){
+      const s=round(num);
+      return {
+        kind:'def',
+        numeric:true,
+        latex:'\\int_{'+aTex+'}^{'+bTex+'} '+iTex+'\\,d'+v+' \\approx '+s,
+        plain:'∫'+integrand+' d'+v+' ≈ '+s
+      };
+    }
+    return null;
+  }
+
+  // ── 不定积分：必须有初等原函数，否则如实告知 ──
+  const res=integrateExpr(integrand,v);
+  if(!res)return null;
+  const pretty=stripTimesMinusOne(res.expr);
+  let tex;
+  try{tex=tidyMathTex(math.parse(pretty).toTex({parenthesis:'auto',implicit:'hide'}));}
+  catch(_){tex=exprToLatex(pretty);}
+  return {
+    kind:'indef',
+    latex:'\\int '+iTex+'\\,d'+v+' = '+tex+'+C',
+    plain:'∫'+integrand+' d'+v+' = '+pretty+' + C'
+  };
+}
+
+// 统一挂载求导按钮。
+// 「求原函数」不挂在这里 —— 它只出现在公式的双击编辑态里，
+// 和「插入函数图像」并排（用户要求：方便、不占选中态的位置）。
+function addCalcButtons(host){
+  if(!host)return;
+  addDerivButton(host);
+}
+
+// 被积函数的 LaTeX（用于结果里 ∫f dx 的前半部分）
+function latexOfIntegrand(host){
+  try{
+    let s='';
+    if(host._mathField)s=host._mathField.value;
+    else{const inner=host.querySelector('.txt-inner');s=inner?inner.textContent:'';}
+    if(s&&/[\\^_{}]/.test(s))return String(s).replace(/^[^=]*=/,'');  // 本来就是 latex
+    const src=integrandOf(host);
+    if(!src)return 'f(x)';
+    return tidyMathTex(math.parse(src.parsed).toTex({parenthesis:'auto',implicit:'hide'}));
+  }catch(_){return 'f(x)';}
+}
 // 取等式的「函数一侧」。
 // 以前固定取等号右边，于是 "ax-1000=y" 会被解析成 y（右边只有一个字母），
 // 既没有自变量也没有参数，滑块自然不出现。现在按内容判断：
@@ -3497,31 +4843,20 @@ function deriveFromEl(host){
   if(sibling)sibling.dataset.derivGroup=group;
   // 导函数图像现在在 imgLayer 里，两层的都要清，否则重复求导会叠加
   document.querySelectorAll('#objLayer [data-deriv-of="'+group+'"], #imgLayer [data-deriv-of="'+group+'"]').forEach(n=>n.remove());
-  // 锚点：从源函数图像右下角往下排；只有标签时退而用标签位置
-  let ax,ay;
+  // ── 导函数摆放：永远排在原函数图像的正下方 ──
+  // 旧逻辑「放不下就改放右侧」，而右侧往往正压着别的函数图像，于是出现重叠。
+  // 现在只往下找位置：整块（标签 + 图像）和任何已有对象相撞就继续下移，
+  // 绝不左右乱跑。间距统一用世界单位，缩放后不会错位。
+  const DL_GAP=24;        // 原图底边 → 导函数标签
+  const DL_LABEL_GAP=8;   // 导函数标签 → 导函数图像
   const anchorPlot=host.classList.contains('plot-obj')?host:hostPlot;
   const anchorEl=anchorPlot||host;
-  // ★ 用对象「现在」的屏幕位置来放导函数，不要用存储的原始坐标：
-  // 用户拖动过原函数后，按 dataset.wx/wy 放会叠在错误的位置上。
-  {
-    const cr=canvas.getBoundingClientRect();
-    const ar=anchorEl.getBoundingClientRect();
-    const gap=anchorPlot?60:90;   // 贴在原图下方 60px（世界单位换算回屏幕 60px）
-    const w=screenToWorld(ar.left-cr.left, ar.bottom-cr.top+gap);
-    ax=w.x;ay=w.y;
-  }
-  // 导函数图优先放原图当前位置正下方；放不下（会掉出屏幕底边）就改放右侧；
-  // 右侧也放不下就直接按当前位置放，不再钳回视口 —— 钳制会把图挪回原图身上
-  // 造成重叠（用户反馈"拖动后生成的会重叠"）。出屏时用户平移一下即可。
-  {
-    const fits=(wx,wy)=>Math.abs(clampWorldToViewport(wx,wy,PLOT_W,PLOT_H).y-wy)<1
-                      &&Math.abs(clampWorldToViewport(wx,wy,PLOT_W,PLOT_H).x-wx)<1;
-    if(!fits(ax,ay)){
-      const rightX=ax+PLOT_W+40;
-      const rightY=ay;
-      if(fits(rightX,rightY)){ax=rightX;ay=rightY;}
-    }
-  }
+  // 取对象的「世界矩形」—— 统一走全局的 objWorldRectOf（见 clampWorldToViewport 附近）
+  const objWorldRect=objWorldRectOf;
+  // ★ 用对象「现在」的屏幕位置换算世界坐标，不要用 dataset.wx/wy：
+  // 用户拖动过原函数后，按存储坐标放会落在旧位置上。
+  const anchorRect=objWorldRect(anchorEl);
+  let ax=anchorRect.x, ay=anchorRect.y+anchorRect.h+DL_GAP;
   pushUndo();
   // 参数（滑块值）挂在图像对象上，不在公式标签上。
   // 从标签点求导时 host 是标签，plotParamsOf(host) 恒为 null，
@@ -3530,8 +4865,68 @@ function deriveFromEl(host){
   const paramHost=plotParamsOf(host)?host:(hostPlot||null);
   const srcParams=paramHost?plotParamsOf(paramHost):null;
   const dLabel=createMathObj(ax,ay,derivLatex(dStr),{color:'#6C4CF1'});
-  const dPlot=createPlotObj(ax,ay+36,dStr,v,srcParams||null);
+  // 量真实高度前先按当前缩放应用一次字号 —— createMathObj 建出来时用的是
+  // 默认字号，还没经过 syncObjs。不先对齐，scale≠1 量出来的高度是错的。
+  {
+    const bs=parseFloat(dLabel.dataset.baseScale||'1');
+    dLabel.style.fontSize=(parseFloat(dLabel.dataset.fontSize||'18')*scale*bs)+'px';
+  }
+  const labelRect=dLabel.getBoundingClientRect();
+  const labelH=Math.max(20,labelRect.height/scale);
+  const labelW=Math.max(80,labelRect.width/scale);
+  let plotY=ay+labelH+DL_LABEL_GAP;
+  const blkW=Math.max(PLOT_W,labelW);
+  const blkH=labelH+DL_LABEL_GAP+PLOT_H;
+  // 1) 先水平钳进视口（只调 x，纵向「在下面」的关系不变，不会造成重叠）
+  ax=clampWorldToViewport(ax,ay,blkW*scale,blkH*scale).x;
+  // 2) 再垂直防撞：整块和任何已有对象相交就整块往下让位。
+  //    只往下走，绝不改放右侧 —— 右侧常压着别的函数图像（用户反馈的重叠就是这么来的）。
+  {
+    const others=[...document.querySelectorAll('#objLayer .obj, #imgLayer .obj')]
+      .filter(el=>el!==dLabel&&el!==host&&el!==anchorEl&&el!==sibling);
+    const rects=others.map(objWorldRect).filter(r=>r.w>0&&r.h>0);
+    for(let guard=0;guard<80;guard++){
+      let lowest=null;
+      for(const r of rects){
+        if(ax<r.x+r.w&&ax+blkW>r.x&&ay<r.y+r.h&&ay+blkH>r.y){
+          if(lowest===null||r.y+r.h>lowest)lowest=r.y+r.h;
+        }
+      }
+      if(lowest===null)break;
+      const dy=lowest+DL_GAP-ay;
+      ay+=dy;plotY+=dy;
+    }
+  }
+  placeObj(dLabel,ax,ay);
+  const dPlot=createPlotObj(ax,plotY,dStr,v,srcParams||null);
   if(!dPlot){dLabel.remove();toast('导函数无法画图');return;}
+  // 新建的图像/标签还没经过 syncObjs，尺寸是「1 倍缩放」的值。
+  // 不立刻应用一次，scale≠1 时它会比原函数大一圈，间距和防撞全都算错。
+  syncObjs();
+  // 3) 下方空间不够就把整个画布往上推，让导函数整块可见。
+  //    只动视图 offset，不动物体世界坐标 —— 绝对位置不变，
+  //    「在下面」这个关系也不变，只是让用户看得见。
+  {
+    const wrapR=canvasWrap.getBoundingClientRect();
+    const bottomPx=plotY*scale+offsetY+PLOT_H*scale;
+    const over=bottomPx-(wrapR.height-16);
+    if(over>0){
+      // 上移上限：原函数图像、它的配对标签、以及锚点（可能是上一阶导数）
+      // 都不能被推出屏幕顶部。取它们当前顶边的最高值（屏幕 y 最小）来算余量。
+      let topMost=Infinity;
+      [anchorEl,host,hostPlot].forEach(el=>{
+        if(!el||!el.isConnected)return;
+        const r=objWorldRect(el);
+        if(r.w<=0||r.h<=0)return;
+        topMost=Math.min(topMost,r.y*scale+offsetY);
+      });
+      const room=topMost===Infinity?0:Math.max(0,topMost-100);
+      // 不设比例上限：设了就会「差一点没移够」，导函数底部照样被切掉。
+      // 只要原图还能留在屏幕上（room 够），就一次移到位。
+      offsetY-=Math.min(over,room);
+      redrawAll();
+    }
+  }
   dPlot.dataset.xmin=String(xmin);dPlot.dataset.xmax=String(xmax);
   // 用源图的 x 范围重画一次（createPlotObj 内部固定按 -10..10 画），
   // 再按这次的数据锁 y 范围，保证导函数曲线不被归一化。
@@ -3551,7 +4946,7 @@ function deriveFromEl(host){
     dPlot.dataset.params=JSON.stringify(srcParams);
   }
   host.dataset.derivExpr=dStr;
-  addDerivButton(dLabel);addDerivButton(dPlot);   // 导函数还能再求导（二阶）
+  addCalcButtons(dLabel);addCalcButtons(dPlot);   // 导函数还能再求导/求原函数
   selectObj(null);
   toast('已插入导函数 y′ = '+beautifyExpr(dStr));
 }
@@ -3590,11 +4985,8 @@ function derivLatex(dStr){
     // 兜底：转不了就原样返回，至少不比以前更差
     return "y' = "+beautifyExpr(dStr);
   }
-  // math.js 的 \mathrm{b} / \mathrm{log} 之类去掉，恢复成普通数学斜体
-  tex=String(tex).replace(/\\mathrm\{([^{}]*)\}/g,'$1');
-  // log 是自然对数 → \ln；log10 同理
-  tex=tex.replace(/\\log\b/g,'\\ln');
-  return "y'="+tex;
+  // 统一整理：去 \mathrm、log→ln、分数指数还原根号（和积分结果同一套）
+  return "y'="+tidyMathTex(tex);
 }
 
 // 仅用于导函数标签的显示美化：2*x → 2x、3*sin(x) → 3sin(x)。
@@ -3616,6 +5008,979 @@ function isFiniteExpr(s){
   // 单字母一律放行：a、b、c 这类是用户自定义参数（如 a*x^2 求导得 3*a*x^2）。
   // 之前白名单里没有参数名，带参数的函数一求导就被误判成"该函数无法求导"。
   return names.every(n=>ALLOWED.has(n)||/^[a-zA-Z]$/.test(n));
+}
+
+// ============ 符号积分（math.js 只带求导，没有 integrate，自己实现） ============
+// 策略：先按规则表递归求原函数，再**用求导验证** —— 把结果求导后和原式
+// 在若干个采样点上数值比对，对不上就判失败。宁可说"算不出来"，
+// 也绝不吐一个错的答案（数学工具给错答案比不给答案伤害大得多）。
+const INT_TABLE={};
+(function buildIntTable(){
+  // 基本初等函数：key 是 math.js 的规范写法，value 是原函数（不含 +C）
+  const T=[
+    ['sin(x)','-cos(x)'],
+    ['cos(x)','sin(x)'],
+    ['tan(x)','-log(abs(cos(x)))'],
+    ['cot(x)','log(abs(sin(x)))'],
+    ['sec(x)','log(abs(sec(x)+tan(x)))'],
+    ['csc(x)','log(abs(csc(x)-cot(x)))'],
+    ['asin(x)','x*asin(x)+sqrt(1-x^2)'],
+    ['acos(x)','x*acos(x)-sqrt(1-x^2)'],
+    ['atan(x)','x*atan(x)-log(1+x^2)/2'],
+    ['tanh(x)','log(cosh(x))'],
+    ['exp(x)','exp(x)'],
+    ['sqrt(x)','(2/3)*x^(3/2)'],
+    ['log(x)','x*log(x)-x'],
+    ['sinh(x)','cosh(x)'],
+    ['cosh(x)','sinh(x)']
+  ];
+  T.forEach(([k,v])=>{INT_TABLE[k]=v;});
+})();
+
+// 数值积分：Simpson 法，用来给"积不出闭式"的情况退化处理
+function numericIntegral(expr,varName,a,b,n){
+  try{
+    const f=math.compile(expr.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+    const N=(n||200)%2===0?n||200:(n||200)+1;
+    const h=(b-a)/N;
+    let s=0;
+    for(let i=0;i<=N;i++){
+      const xv=a+i*h;
+      let v;
+      try{v=f.evaluate({x:xv});}catch(_){v=NaN;}
+      if(typeof v!=='number'||!isFinite(v))return NaN;
+      const w=(i===0||i===N)?1:(i%2?4:2);
+      s+=w*v;
+    }
+    return s*h/3;
+  }catch(_){return NaN;}
+}
+
+// 数值比对：两边在采样点上是否一致（相对误差）
+// 式子里除了积分变量还可能带参数（∫b·cos x dx 里的 b）。这些符号没有取值，
+// 求值会抛 "Undefined symbol"，整条反验就废了——正确结果被判成错的（踩过）。
+// 所以把它们当参数：每组都代入同一个具体数值，换两三组值各比一遍。
+const NUM_PARAM_SETS=[[2.3,-1.7,0.9],[0.7,3.1,-2.2],[-1.3,0.5,2.8]];
+const NUM_CONSTS=new Set(['pi','e','tau','phi','i','Infinity','NaN','true','false']);
+function collectParams(a,b,varName){
+  const names=new Set();
+  const add=s=>{
+    const m=String(s||'').match(/[a-zA-Z_][a-zA-Z0-9_]*/g)||[];
+    for(const n of m){
+      if(n===varName)continue;
+      if(NUM_CONSTS.has(n))continue;
+      if(KNOWN_NAMES.has(n))continue;
+      names.add(n);
+    }
+  };
+  add(a);add(b);
+  return [...names];
+}
+function sameFunctionNumerically(a,b,varName){
+  let fa,fb;
+  try{
+    fa=math.compile(a.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+    fb=math.compile(b.replace(new RegExp('\\b'+varName+'\\b','g'),'x'));
+  }catch(_){return false;}
+  const params=collectParams(a,b,varName);
+  // 采样点必须覆盖「只在原点附近有定义」的被积函数：√(1-x²)、asin x、1/√(1-x²)
+  // 的定义域是 |x|<1，log/√x 只有 x>0。只取 1~4 的大点会全部算出 NaN，
+  // checked 到不了 4，正确结果也会被当成错的丢掉（踩过）。
+  const pts=[0.11,0.23,0.37,0.58,0.77,0.89,1.33,2.17,3.05,-0.13,-0.31,-0.53,-0.86,-1.27];
+  const sets=params.length?NUM_PARAM_SETS:[null];
+  let checked=0;
+  for(const set of sets){
+    const scope={};
+    if(set){params.forEach((p,i)=>{scope[p]=set[i%set.length];});}
+    for(const xv of pts){
+      let va,vb;
+      try{va=fa.evaluate(Object.assign({x:xv},scope));}catch(_){continue;}
+      try{vb=fb.evaluate(Object.assign({x:xv},scope));}catch(_){continue;}
+      // 复数（log/sqrt 负区间）只取实部比对
+      if(va&&typeof va==='object'&&'re' in va)va=Math.abs(va.im||0)<1e-9?va.re:NaN;
+      if(vb&&typeof vb==='object'&&'re' in vb)vb=Math.abs(vb.im||0)<1e-9?vb.re:NaN;
+      if(!isFinite(va)||!isFinite(vb))continue;
+      const scale=Math.max(1,Math.abs(va),Math.abs(vb));
+      if(Math.abs(va-vb)/scale>1e-6)return false;
+      checked++;
+    }
+  }
+  return checked>=4;
+}
+
+// 判断表达式是否含积分变量
+function nodeHasVar(node,v){
+  let hit=false;
+  try{node.traverse(n=>{if(n.isSymbolNode&&n.name===v)hit=true;});}catch(_){}
+  return hit;
+}
+// 判断表达式是否与积分变量无关（常数）
+function isConstWrt(node,v){return !nodeHasVar(node,v);}
+
+// 把结果串到 math.js 节点，失败返回 null
+function tryParse(s){try{return math.parse(String(s));}catch(_){return null;}}
+
+// 递归求原函数。返回 math.js 节点，算不出返回 null。
+// v 是积分变量名。
+function integrateNode(node,v){
+  if(!node)return null;
+  // math.js 会把 `(1-cos(2x))/2` 的括号保留成 ParenthesisNode，
+  // 不拆开的话下面所有规则都匹配不上（sin² 降幂后正好踩这个坑）。
+  while(node&&node.isParenthesisNode)node=node.content;
+  if(!node)return null;
+  const has=()=>nodeHasVar(node,v);
+
+  // 常数（不含积分变量）：∫k dx = kx
+  if(!has()){
+    const k=tryParse('('+node.toString()+')');
+    if(!k)return null;
+    return tryParse(k.toString()+'*'+v);
+  }
+
+  // 变量本身：∫x dx = x²/2
+  if(node.isSymbolNode&&node.name===v)return tryParse(v+'^2/2');
+
+  // 加减：逐项积分。必须限定两个参数——一元负号 `-f` 的 op 也是 '-'，
+// 不加这个判断会先被这里吃掉（args[1] 是 undefined → 直接 return null），
+// 下面的一元负号分支永远走不到（踩过：∫x sin x 一直算不出）。
+  if(node.isOperatorNode&&(node.op==='+'||node.op==='-')&&node.args.length===2){
+    const a=integrateNode(node.args[0],v);
+    const b=integrateNode(node.args[1],v);
+    if(!a||!b)return null;
+    return tryParse('('+a.toString()+')'+node.op+'('+b.toString()+')');
+  }
+
+  // 一元负号：-f
+  if(node.isOperatorNode&&node.op==='-'&&node.args.length===1){
+    const a=integrateNode(node.args[0],v);
+    return a?tryParse('-('+a.toString()+')'):null;
+  }
+
+  // 乘法：u(x)*k 或 k*u(x)，其中 k 是常数
+  if(node.isOperatorNode&&(node.op==='*'||node.op==='/')&&node.args.length===2){
+    // 拼接字符串构造出来的式子会带 ParenthesisNode（(2*x)*(exp(x))），
+    // 不拆开的话下面的 isFunctionNode / polyCoeffs 都判断不了。
+    let [L,R]=node.args;
+    while(L&&L.isParenthesisNode)L=L.content;
+    while(R&&R.isParenthesisNode)R=R.content;
+    // 乘法因子上的负号先提出来：∫(-f)·g = −∫f·g。
+    // 分部积分递归回来的式子常是 (2x)*(-cos(x))，不提负号的话
+    // 右因子就不是 FunctionNode，所有配对规则全部落空（踩过）。
+    if(node.op==='*'){
+      if(L&&L.isOperatorNode&&L.op==='-'&&L.args.length===1){
+        const inner=integrateNode(tryParse('('+L.args[0].toString()+')*('+R.toString()+')'),v);
+        return inner?tryParse('-('+inner.toString()+')'):null;
+      }
+      if(R&&R.isOperatorNode&&R.op==='-'&&R.args.length===1){
+        const inner=integrateNode(tryParse('('+L.toString()+')*('+R.args[0].toString()+')'),v);
+        return inner?tryParse('-('+inner.toString()+')'):null;
+      }
+    }
+    if(node.op==='*'){
+      // 常数 × 含变量
+      if(isConstWrt(L,v)){
+        const inner=integrateNode(R,v);
+        if(inner)return tryParse('('+L.toString()+')*('+inner.toString()+')');
+      }
+      if(isConstWrt(R,v)){
+        const inner=integrateNode(L,v);
+        if(inner)return tryParse('('+R.toString()+')*('+inner.toString()+')');
+      }
+      // ① 多项式 × sin/cos/exp/…：分部积分
+      if(!isConstWrt(L,v)&&!isConstWrt(R,v)){
+        const part=integratePolyParts(L,R,v)||integratePolyParts(R,L,v);
+        if(part)return part;
+        // ② 多项式 × log/atan/asin/acos：分部积分（u 取反函数）
+        if(R.isFunctionNode){
+          const fn=R.fn&&R.fn.name?R.fn.name:R.name;
+          if(fn==='log'||fn==='atan'||fn==='asin'||fn==='acos'){
+            const r=integratePolyLog(L,R,v);
+            if(r)return r;
+          }
+        }
+        if(L.isFunctionNode){
+          const fn=L.fn&&L.fn.name?L.fn.name:L.name;
+          if(fn==='log'||fn==='atan'||fn==='asin'||fn==='acos'){
+            const r=integratePolyLog(R,L,v);
+            if(r)return r;
+          }
+        }
+        // ③ 三角幂凑微分：sinⁿx·cos x、cosⁿx·sin x
+        const tp=integrateTrigPower(L,R,v);
+        if(tp)return tp;
+        // ④ 一般换元：f'(x)·g(f(x))
+        const sub=integrateBySubstitution(L,R,v);
+        if(sub)return sub;
+        return null;
+      }
+      return null;
+    }
+    // 除法
+    // math.js 会保留分母的括号：1/(1+x^2) 的右因子是 ParenthesisNode，
+    // 不拆开的话下面的「分母是变量/多项式」判断全部落空（踩过）。
+    let NL=L, NR=R;
+    while(NL&&NL.isParenthesisNode)NL=NL.content;
+    while(NR&&NR.isParenthesisNode)NR=NR.content;
+    // k/x → k·log|x|
+    if(isConstWrt(NL,v)&&NR.isSymbolNode&&NR.name===v){
+      return tryParse('('+NL.toString()+')*log(abs('+v+'))');
+    }
+    // f(x)/k → (∫f)/k
+    if(isConstWrt(NR,v)){
+      const inner=integrateNode(NL,v);
+      if(inner)return tryParse('('+inner.toString()+')/('+NR.toString()+')');
+    }
+    // 有理函数：分子分母都是多项式
+    if(!isConstWrt(NL,v)||!isConstWrt(NR,v)){
+      const r=integrateRational(NL,NR,v);
+      if(r)return r;
+    }
+    // 1/√(a²-x²) 这类反三角标准型
+    if(isConstWrt(NL,v)){
+      const r=integrateReciprocalSqrt(NR,v);
+      if(r)return tryParse('('+NL.toString()+')*('+r.toString()+')');
+    }
+    // 1/cos²x、1/sin²x 这类正割/余割幂（tan²降幂后必走这里）
+    if(isConstWrt(NL,v)){
+      const r=integrateReciprocalTrig(NR,v);
+      if(r)return tryParse('('+NL.toString()+')*('+r.toString()+')');
+    }
+    // 常数倍：∫ k/f dx = k·∫1/f dx（k 不为 1 时才走，否则原地递归）
+    if(isConstWrt(NL,v)&&!isConstWrt(NR,v)){
+      let kv=null;
+      try{kv=Number(NL.compile().evaluate());}catch(_){kv=null;}
+      if(kv!=null&&isFinite(kv)&&Math.abs(Math.abs(kv)-1)>1e-12){
+        const inner=integrateNode(tryParse('1/('+NR.toString()+')'),v);
+        if(inner)return tryParse('('+NL.toString()+')*('+inner.toString()+')');
+      }
+    }
+    return null;
+  }
+
+  // 幂：x^n（n 为常数且 n≠-1）→ x^(n+1)/(n+1)
+  if(node.isOperatorNode&&node.op==='^'&&node.args.length===2){
+    const [base,exp]=node.args;
+    // x^n
+    if(base.isSymbolNode&&base.name===v&&isConstWrt(exp,v)){
+      let n;
+      try{n=Number(exp.compile().evaluate());}catch(_){return null;}
+      if(!isFinite(n))return null;
+      if(Math.abs(n+1)<1e-12)return tryParse('log(abs('+v+'))');   // x^-1 = 1/x
+      return tryParse(v+'^('+(n+1)+')/('+(n+1)+')');
+    }
+    // (ax+b)^n：只有自变量是纯一次式时才敢做
+    if(isConstWrt(exp,v)&&has.call(base)){
+      const lin=asLinearInVar(base,v);
+      if(lin){
+        let n;
+        try{n=Number(exp.compile().evaluate());}catch(_){return null;}
+        if(!isFinite(n))return null;
+        const u=lin.m.toString()+'*'+v+(lin.b>=0?'+':'')+lin.b;
+        if(Math.abs(n+1)<1e-12)return tryParse('(1/'+lin.m+')*log(abs('+u+'))');
+        return tryParse('(1/'+lin.m+')*('+u+')^('+(n+1)+')/('+(n+1)+')');
+      }
+    }
+    // e^(kx+b) 之类：底数是 e 的幂
+    if(base.isSymbolNode&&base.name==='e'&&has.call(exp)){
+      const lin=asLinearInVar(exp,v);
+      if(lin){
+        const u=lin.m.toString()+'*'+v+(lin.b>=0?'+':'')+lin.b;
+        return tryParse('(1/'+lin.m+')*exp('+u+')');
+      }
+    }
+    return null;
+  }
+
+  // 函数节点
+  if(node.isFunctionNode){
+    const fn=node.fn&&node.fn.name?node.fn.name:node.name;
+    const arg=node.args[0];
+    if(!arg||node.args.length!==1)return null;
+
+    // 直接查表：sin(x) 等
+    const direct=INT_TABLE[node.toString()];
+    if(direct)return tryParse(direct);
+
+    // 根号换元：√(a²-x²)、√(x²+a²)、√(x²-a²)
+    if(fn==='sqrt'){
+      const r=integrateSqrtQuadratic(arg,v);
+      if(r)return r;
+    }
+
+    // f(ax+b) 形式：线性换元。∫f(ax+b)dx = F(ax+b)/a
+    const lin=asLinearInVar(arg,v);
+    if(lin){
+      const u=lin.m.toString()+'*'+v+(lin.b>=0?'+':'')+lin.b;
+      const F=INT_FN[fn];
+      if(F){
+        const s=F(u);
+        if(s)return tryParse('(1/'+lin.m+')*('+s+')');
+      }
+    }
+    // sin²(x)、cos²(x) 这类：降幂
+    if((fn==='sin'||fn==='cos')&&arg.isOperatorNode&&arg.op==='^'){
+      // 交给下面的幂+三角降幂处理
+      return null;
+    }
+    return null;
+  }
+
+  return null;
+}
+
+// 判断表达式是否是积分变量的「一次式」 m*v+b，返回 {m,b}，否则 null
+function asLinearInVar(node,v){
+  try{
+    const d=math.derivative(node,v);
+    const ds=math.simplify(d).toString();
+    // 导数必须不含 v 才是线性
+    if(nodeHasVar(math.parse(ds),v))return null;
+    const m=Number(math.parse(ds).compile().evaluate());
+    if(!isFinite(m)||Math.abs(m)<1e-12)return null;
+    // b = f(0)
+    const b=Number(node.compile().evaluate({[v]:0}));
+    if(!isFinite(b))return null;
+    // 再验证一次：f(v) 应该恒等于 m*v+b
+    const f=node.compile();
+    for(const t of [-3.7,-1.1,0.4,2.6,5.3]){
+      const va=Number(f.evaluate({[v]:t}));
+      if(!isFinite(va))return null;
+      if(Math.abs(va-(m*t+b))>1e-8*Math.max(1,Math.abs(va)))return null;
+    }
+    return {m,b};
+  }catch(_){return null;}
+}
+
+// 单参数基本初等函数的原函数（用字符串模板，避免建 AST）
+const INT_FN={
+  sin:u=>'-cos('+u+')',
+  cos:u=>'sin('+u+')',
+  exp:u=>'exp('+u+')',
+  sinh:u=>'cosh('+u+')',
+  cosh:u=>'sinh('+u+')',
+  log:u=>'('+u+')*log('+u+')-('+u+')',
+  sqrt:u=>'(2/3)*('+u+')^(3/2)',
+  tan:u=>'-log(abs(cos('+u+')))',
+  cot:u=>'log(abs(sin('+u+')))',
+  asin:u=>'('+u+')*asin('+u+')+sqrt(1-('+u+')^2)',
+  acos:u=>'('+u+')*acos('+u+')-sqrt(1-('+u+')^2)',
+  atan:u=>'('+u+')*atan('+u+')-log(1+('+u+')^2)/2'
+};
+
+// ── 分部积分的函数配对 ──
+// 「多项式 × g」时：u 取多项式，dv 取 g。返回值是 g 的原函数串和 g 再积一次的原函数串。
+// 只处理课本常见组合，其余返回 null，交给"算不出来"。
+// ★ 这里只能放「被积两次还是同一个函数族」的 g：sin/cos/exp 这类。
+//   反函数（log/atan/asin/acos）不能放进来——它们的原函数里又出现 log，
+//   而 integratePolyParts 是递归调用 integrateNode 的，会无限套下去
+//   （踩过：∫x·log x 直接爆栈）。反函数走 integratePolyLog。
+const BY_PARTS_FN={
+  sin:['-cos(T)','-sin(T)'],            // ∫sin = -cos, ∫(-cos) = -sin
+  cos:['sin(T)','-cos(T)'],
+  exp:['exp(T)','exp(T)'],
+  sinh:['cosh(T)','sinh(T)'],
+  cosh:['sinh(T)','cosh(T)']
+};
+
+// 把多项式写成 a0 + a1*x + ... 的系数数组（次数 ≤ 4），不是多项式返回 null
+function polyCoeffs(node,v){
+  try{
+    // `x^2` 的底数是 ParenthesisNode 时 compile 出来也能算，但上层拼接
+    // 字符串时会带上多余的括号，先把外层括号剥掉，结果更干净。
+    while(node&&node.isParenthesisNode)node=node.content;
+    if(!node)return null;
+    const f=node.compile();
+    const at=t=>{
+      const r=f.evaluate({[v]:t});
+      if(r&&typeof r==='object'&&'re' in r){
+        if(Math.abs(r.im||0)>1e-9)return null;
+        return r.re;
+      }
+      return typeof r==='number'?r:null;
+    };
+    // 用 0..5 六个点反解 0..4 次多项式系数
+    const xs=[0,1,2,3,4,5];
+    const ys=xs.map(at);
+    if(ys.some(y=>y===null||!isFinite(y)))return null;
+    let found=null;
+    for(let deg=0;deg<=4&&!found;deg++){
+      const A=xs.slice(0,deg+1).map(x=>Array.from({length:deg+1},(_,i)=>Math.pow(x,i)));
+      const B=ys.slice(0,deg+1);
+      let sol;
+      try{sol=math.lusolve(A,B).map(r=>Number(r[0]));}catch(_){continue;}
+      if(sol.some(c=>!isFinite(c)))continue;
+      // 用剩下的点验证
+      let ok=true;
+      for(let i=deg+1;i<xs.length;i++){
+        let s=0;
+        for(let j=0;j<=deg;j++)s+=sol[j]*Math.pow(xs[i],j);
+        if(Math.abs(s-ys[i])>1e-7*Math.max(1,Math.abs(ys[i]))){ok=false;break;}
+      }
+      if(ok)found=sol.map(c=>Math.abs(c)<1e-12?0:c);
+    }
+    return found;
+  }catch(_){return null;}
+}
+
+// 系数数组 → 表达式串
+function polyToString(cs,v){
+  const parts=[];
+  for(let i=cs.length-1;i>=0;i--){
+    const c=cs[i];
+    if(Math.abs(c)<1e-12)continue;
+    const cs_=c<0?'-':(parts.length?'+':'');
+    const a=Math.abs(c);
+    let term;
+    if(i===0)term=String(a);
+    else if(i===1)term=(a===1?'':String(a))+v;
+    else term=(a===1?'':String(a))+v+'^'+i;
+    parts.push(cs_+term);
+  }
+  return parts.length?parts.join(''):'0';
+}
+
+function derivCoefs(cs){return cs.slice(1).map((c,i)=>c*(i+1));}
+function intCoefs(cs){const out=[0];cs.forEach((c,i)=>out.push(c/(i+1)));return out;}
+
+// ── 分部积分：∫ P(x)·g(ax+b) dx ──
+// P 是多项式，g 是 sin/cos/exp/sinh/cosh。用 ∫P g = (1/m)[P·G − ∫P'·G]
+// 其中 G 是 g 的原函数，m 是内层一次式的斜率。P' 次数降一阶，
+// 递归下去必然终止。结果是否可信仍由调用方的「求导反验」兜底。
+function integratePolyParts(polyNode,gNode,v){
+  const fn=gNode.isFunctionNode?(gNode.fn&&gNode.fn.name?gNode.fn.name:gNode.name):null;
+  if(!fn||!INT_FN[fn])return null;
+  if(!(fn in BY_PARTS_FN))return null;
+  const arg=gNode.args&&gNode.args[0];
+  if(!arg)return null;
+  const lin=asLinearInVar(arg,v);
+  if(!lin)return null;
+  const coefs=polyCoeffs(polyNode,v);
+  if(!coefs||coefs.length<2)return null;      // 常数倍不归这里管
+  const m=lin.m;
+  const G=INT_FN[fn](arg.toString());
+  if(!G)return null;
+  const P=polyNode.toString();
+  const Pp=derivCoefs(coefs);
+  if(!Pp.length)return null;
+  const restNode=tryParse('('+polyToString(Pp,v)+')*('+G+')');
+  if(!restNode)return null;
+  const rest=integrateNode(restNode,v);
+  if(!rest)return null;
+  return tryParse('('+P+')*('+G+')/('+m+')-(('+rest.toString()+')/('+m+'))');
+}
+
+// ── ∫ sqrt(ax²+bx+c) dx ──
+// 只有 a²-x² / x²±a² 这两种标准型给出闭式，其余返回 null。
+// 用配方后的形式判断，避免硬编码用户写法。
+function integrateSqrtQuadratic(argNode,v){
+  const c=polyCoeffs(argNode,v);
+  if(!c||c.length!==3)return null;
+  const a2=c[2],b=c[1],c0=c[0];
+  const X='('+v+')';
+  // ① √(k² - x²)：a2<0
+  if(a2<0&&Math.abs(b)<1e-12){
+    const k2=c0;
+    if(k2<=0)return null;
+    const k=Math.sqrt(k2);
+    // ∫√(k²-x²)dx = (x/2)√(k²-x²) + (k²/2)asin(x/k)
+    return tryParse('('+X+'/2)*sqrt('+k2+'-'+X+'^2)+('+k2+'/2)*asin('+X+'/'+k+')');
+  }
+  // ② √(x² + k²)：a2>0
+  if(a2>0&&Math.abs(b)<1e-12){
+    const k2=c0,a=Math.sqrt(a2);
+    if(k2>=0){
+      // ∫√(x²+a²)dx = (x/2)√(x²+a²) + (a²/2)log(x+√(x²+a²))
+      return tryParse('('+a+'*'+X+'/2)*sqrt('+a2+'*'+X+'^2+'+k2+')+('+a+'*'+k2+'/2)*log(abs('+a+'*'+X+'+sqrt('+a2+'*'+X+'^2+'+k2+')))');
+    }
+    // ∫√(x²-a²)dx = (x/2)√(x²-a²) - (a²/2)log|x+√(x²-a²)|
+    const m=-k2;
+    const am=Math.sqrt(m);
+    return tryParse('('+a+'*'+X+'/2)*sqrt('+a2+'*'+X+'^2-'+m+')-('+a+'*'+m+'/2)*log(abs('+a+'*'+X+'+sqrt('+a2+'*'+X+'^2-'+m+')))');
+  }
+  return null;
+}
+
+// ── ∫ dx/√(a²-x²)、∫ dx/√(x²±a²) ──
+// 课本标准型，结果分别是 asin / log。分母是 sqrt 节点时用它，
+// 和上面的 integrateSqrtQuadratic（被积函数是根号本身）互补。
+function integrateReciprocalSqrt(denNode,v){
+  if(!denNode||!denNode.isFunctionNode)return null;
+  const fn=denNode.fn&&denNode.fn.name?denNode.fn.name:denNode.name;
+  if(fn!=='sqrt')return null;
+  const arg=denNode.args&&denNode.args[0];
+  if(!arg)return null;
+  const c=polyCoeffs(arg,v);
+  if(!c||c.length!==3)return null;
+  const a2=c[2],b=c[1],c0=c[0];
+  if(Math.abs(b)>1e-12)return null;         // 带一次项的先不做
+  const X='('+v+')';
+  // ① a²-x² (a2<0)：∫dx/√(k²-x²) = asin(x/k)
+  if(a2<0){
+    const k2=-1*a2;
+    if(c0<0)return null;
+    // 归一成 √(k²·(1-(x/k)²))
+    if(Math.abs(c0/k2-1)>1e-9)return null;
+    const k=Math.sqrt(k2);
+    return tryParse('asin('+X+'/'+k+')');
+  }
+  // ② x²+a²：∫dx/√(x²+a²) = log|x+√(x²+a²)|
+  if(a2>0){
+    if(a2!==1)return null;
+    if(c0>=0)return tryParse('log(abs('+X+'+sqrt('+X+'^2+'+c0+')))');
+    // ③ x²-a²：∫dx/√(x²-a²) = log|x+√(x²-a²)|
+    return tryParse('log(abs('+X+'+sqrt('+X+'^2-'+(-c0)+')))');
+  }
+  return null;
+}
+
+// ── 三角幂凑微分：sinⁿx·cos x、cosⁿx·sin x（n 为任意常数次）──
+// 这两个是换元的特例：u=sin x 时 du=cos x dx；u=cos x 时 du=−sin x dx。
+// 走 integrateBySubstitution 走不通，因为那一支要求外层的自变量与另一因子
+// 的导数成常数倍，而这里外层是 sin(x)^5 —— 幂的底数是函数、指数是常数。
+function integrateTrigPower(L,R,v){
+  const pick=(pw,other)=>{
+    if(!pw||!pw.isOperatorNode||pw.op!=='^')return null;
+    let base=pw.args[0],ex=pw.args[1];
+    while(base&&base.isParenthesisNode)base=base.content;
+    while(ex&&ex.isParenthesisNode)ex=ex.content;
+    if(!base||!base.isFunctionNode||!ex)return null;
+    const fn=base.fn&&base.fn.name?base.fn.name:base.name;
+    const arg=base.args&&base.args[0];
+    if(!arg||!other)return null;
+    const otherFn=(()=>{
+      if(other.isFunctionNode)return other.fn&&other.fn.name?other.fn.name:other.name;
+      return null;
+    })();
+    if(!otherFn)return null;
+    const lin=asLinearInVar(arg,v);
+    if(!lin)return null;
+    // 另一个因子必须是同一个自变量的另一个三角函数
+    let n;
+    try{n=Number(ex.compile().evaluate());}catch(_){return null;}
+    if(!isFinite(n)||n<=0)return null;
+    const u=arg.toString();
+    const m=lin.m;
+    if(fn==='sin'&&otherFn==='cos'){
+      // ∫sinⁿu·cos u du = sinⁿ⁺¹u/(n+1)
+      return tryParse('(1/(('+n+'+1)*('+m+'))) * sin('+u+')^('+(n+1)+')');
+    }
+    if(fn==='cos'&&otherFn==='sin'){
+      // ∫cosⁿu·sin u du = −cosⁿ⁺¹u/(n+1)
+      return tryParse('(-1/(('+n+'+1)*('+m+'))) * cos('+u+')^('+(n+1)+')');
+    }
+    return null;
+  };
+  return pick(L,R)||pick(R,L);
+}
+
+// ── ∫ dx/cos²x、∫ dx/sin²x（以及它们的 k 次幂）──
+// 只做一次式自变量，结果：tan / -cot / 递推。
+function integrateReciprocalTrig(denNode,v){
+  if(!denNode||!denNode.isOperatorNode||denNode.op!=='^')return null;
+  let base=denNode.args[0],ex=denNode.args[1];
+  while(base&&base.isParenthesisNode)base=base.content;
+  while(ex&&ex.isParenthesisNode)ex=ex.content;
+  if(!base||!base.isFunctionNode||!ex)return null;
+  const fn=base.fn&&base.fn.name?base.fn.name:base.name;
+  if(fn!=='cos'&&fn!=='sin')return null;
+  const arg=base.args&&base.args[0];
+  if(!arg)return null;
+  const lin=asLinearInVar(arg,v);
+  if(!lin)return null;
+  let n;
+  try{n=Number(ex.compile().evaluate());}catch(_){return null;}
+  if(!isFinite(n))return null;
+  const u=arg.toString();
+  const m=lin.m;
+  // ∫sec²u du = tan u；∫csc²u du = -cot u
+  if(Math.abs(n-2)<1e-12){
+    const core=(fn==='cos')?'tan('+u+')':'-cot('+u+')';
+    return tryParse('(1/'+m+')*('+core+')');
+  }
+  return null;
+}
+
+// ── ∫ P(x)·log(ax+b) dx ──
+// 分部积分取 u=log、dv=P dx：= Q·log(ax+b) − ∫ Q·a/(ax+b) dx，Q=∫P
+function integratePolyLog(polyNode,logNode,v){
+  const arg=logNode.args&&logNode.args[0];
+  if(!arg)return null;
+  const lin=asLinearInVar(arg,v);
+  if(!lin)return null;
+  const coefs=polyCoeffs(polyNode,v);
+  if(!coefs)return null;
+  const Q=polyToString(intCoefs(coefs),v);
+  const a=lin.m,b=lin.b;
+  // ∫ Q·a/(ax+b) dx：Q 是多项式 → 多项式除法
+  const restNode=tryParse('('+Q+')*('+a+')/('+a+'*'+v+'+('+b+'))');
+  if(!restNode)return null;
+  const rest=integrateNode(restNode,v);
+  if(!rest)return null;
+  return tryParse('('+Q+')*log(abs('+arg.toString()+'))-('+rest.toString()+')');
+}
+
+// ── 有理函数：∫ (pv+q)/(a v^2 + b v + c) dv ──
+// 先按 分子 = k·(2a v + b) + 余项 拆成「对数部分 + 反正切部分」。
+function integrateRational(numNode,denNode,v){
+  const nc=polyCoeffs(numNode,v);
+  const dc=polyCoeffs(denNode,v);
+  if(!nc||!dc)return null;
+  // 分母一次：先做多项式除法（分子次数可能比分母高，❬x²/2❭/(x+…) 就是），
+  // 商部分逐项积分，余项 (q−pb/a)/a · ln|av+b|。
+  if(dc.length===2){
+    const a=dc[1],b=dc[0];
+    if(Math.abs(a)<1e-12)return null;
+    // 长除法：从高次往低次减掉 (c/a)·v^k·(av+b)
+    let cs=nc.slice();
+    const quot=[];        // 商，按次数从高到低
+    for(let k=cs.length-1;k>=1;k--){
+      const c=cs[k];
+      if(Math.abs(c)<1e-9)continue;
+      const coef=c/a;
+      quot.push([k-1,coef]);
+      cs[k]-=coef*a;
+      cs[k-1]-=coef*b;
+    }
+    const rem=cs[0]||0;
+    const terms=[];
+    for(const [deg,coef] of quot){
+      if(Math.abs(coef)<1e-12)continue;
+      terms.push('('+coef+'/'+(deg+1)+')*'+v+'^'+(deg+1));
+    }
+    if(Math.abs(rem)>1e-12)terms.push('('+rem+'/'+a+')*log(abs('+denNode.toString()+'))');
+    if(!terms.length)return null;
+    return tryParse(terms.join('+'));
+  }
+  if(dc.length!==3)return null;               // 只做一次、二次分母
+  const a=dc[2],b=dc[1],c=dc[0];
+  if(Math.abs(a)<1e-12)return null;
+  let p=0,q=0;
+  if(nc.length===1){q=nc[0];}
+  else if(nc.length===2){p=nc[1];q=nc[0];}
+  else return null;
+  const disc=b*b-4*a*c;
+  const terms=[];
+  // ① k·(2av+b)/(den) → k·ln|den|
+  if(Math.abs(p)>1e-12){
+    const k=p/(2*a);
+    terms.push(k+'*log(abs('+denNode.toString()+'))');
+  }
+  // ② 常数余项：q'/(a v^2+bv+c)
+  const q2=q-p*b/(2*a);
+  if(Math.abs(q2)>1e-12){
+    if(disc>1e-9){
+      // 两个实根：分解为两个对数
+      const sq=Math.sqrt(disc);
+      const r1=(-b+sq)/(2*a),r2=(-b-sq)/(2*a);
+      // q2/(a(v-r1)(v-r2)) = q2/a * [1/((r1-r2))](1/(v-r1) - 1/(v-r2))
+      const coef=q2/(a*(r1-r2));
+      terms.push(coef+'*log(abs('+(v+'-('+r1+')')+'))');
+      terms.push('-('+coef+')*log(abs('+(v+'-('+r2+')')+'))');
+    }else if(disc<-1e-9){
+      // 无实根：配方成 arctan
+      const sq=Math.sqrt(-disc);
+      // ∫ dv/(a v^2+bv+c) = 2/sq * arctan((2a v+b)/sq)
+      const coef=q2*2/sq;
+      terms.push(coef+'*atan((2*'+a+'*'+v+'+'+b+')/'+sq+')');
+    }else{
+      // 重根：-(2/(2av+b))
+      const coef=-q2*2;
+      terms.push(coef+'/(2*'+a+'*'+v+'+'+b+')');
+    }
+  }
+  if(!terms.length)return null;
+  return tryParse(terms.join('+'));
+}
+
+// ── 乘积凑微分：k·f'(x)·g(f(x)) ──
+// 形如 2x·cos(x²)、cos x·sin⁵x。做法：拿 outer = g(f(x))，把 f(x) 当成 u，
+// 求 ∫g(u)du 得 G，结果就是 G(f(x))；剩下的常数因子再乘上去。
+// 关键是要真的验证「另一个因子 = f'(x) 的常数倍」，否则宁可返回 null。
+function integrateBySubstitution(L,R,v){
+  const cand=[[L,R],[R,L]];
+  for(const [other,outer] of cand){
+    if(!other||!outer)continue;
+    if(outer.isSymbolNode||outer.isConstantNode)continue;
+    // 取出 g 的函数名和它的自变量 f(x)
+    let outFn=null,outerArg=null;
+    if(outer.isFunctionNode){
+      outFn=outer.fn&&outer.fn.name?outer.fn.name:outer.name;
+      outerArg=outer.args&&outer.args[0];
+    }else if(outer.isOperatorNode&&outer.op==='^'){
+      let b=outer.args[0];
+      while(b&&b.isParenthesisNode)b=b.content;
+      if(b&&b.isFunctionNode){
+        outFn=b.fn&&b.fn.name?b.fn.name:b.name;
+        outerArg=b.args&&b.args[0];
+      }
+    }
+    if(!outFn||!outerArg)continue;
+    // f(x) 必须真的含 v（否则不是换元，是常数倍）
+    if(!nodeHasVar(outerArg,v))continue;
+    // 另一个因子必须是 f'(x) 的常数倍
+    let du;
+    try{du=math.derivative(outerArg,v);}catch(_){continue;}
+    const duS=math.simplify(du).toString();
+    if(!duS)continue;
+    const ratio=factorRatio(other.toString(),duS,v);
+    if(ratio==null)continue;
+    // ∫g(u)du：把 outer 里的「整块 f(x)」换成符号 u。
+    // ★ 不能按变量名做字符串替换：∫cos(x²)·2x 里要换掉的是 x² 整块，
+    //   换成 u 得 cos(u)；只把 x 换成 u 会得到 cos(u²)，是另一个函数（踩过）。
+    const uName='__u__';
+    let outerInU;
+    try{
+      const target=outerArg.toString();
+      outerInU=outer.transform(function(n){
+        try{ if(n.toString()===target)return math.parse(uName); }catch(_){}
+        return n;
+      });
+    }catch(_){continue;}
+    if(nodeHasVar(outerInU,v))continue;         // outer 里还混着别的 v 就不做
+    let Gnode=null;
+    try{Gnode=integrateNode(outerInU,uName);}catch(_){Gnode=null;}
+    if(!Gnode)continue;
+    let res;
+    try{
+      res=math.parse(Gnode.toString().replace(new RegExp('\\b'+uName+'\\b','g'),
+        '('+outerArg.toString()+')'));
+    }catch(_){continue;}
+    if(Math.abs(ratio-1)<1e-12)return res;
+    return tryParse('('+ratio+')*('+res.toString()+')');
+  }
+  return null;
+}
+
+// A 是不是 B 的常数倍？是则返回那个常数，否则 null。
+function factorRatio(A,B,v){
+  if(sameFunctionNumerically('('+A+')','('+B+')',v))return 1;
+  let fa,fb;
+  try{fa=math.compile('('+A+')');}catch(_){return null;}
+  try{fb=math.compile('('+B+')');}catch(_){return null;}
+  let k=null;
+  const pts=[0.37,0.81,1.33,2.17,-0.53,-1.27];
+  for(const t of pts){
+    let a,b;
+    try{a=fa.evaluate({[v]:t});}catch(_){continue;}
+    try{b=fb.evaluate({[v]:t});}catch(_){continue;}
+    if(typeof a!=='number'||typeof b!=='number')continue;
+    if(!isFinite(a)||!isFinite(b)||Math.abs(b)<1e-12)continue;
+    const r=a/b;
+    if(k==null)k=r;
+    else if(Math.abs(r-k)>1e-9*Math.max(1,Math.abs(k)))return null;
+  }
+  return k;
+}
+
+// 对外：求原函数。成功返回 {expr, latex}，失败返回 null。
+function integrateExpr(exprStr,varName){
+  const v=varName||'x';
+  const src=funcSideOf(String(exprStr||''));
+  if(!src.trim())return null;
+  let node;
+  try{node=math.parse(src);}catch(_){return null;}
+  // e^x 统一成 exp(x)。课本、手写输入几乎都写 e^x，但积分规则、查表都按
+  // exp(x) 组织；不归一的话 ∫e^x·x 这类会被当成「底数是 e 的幂×变量」直接放弃。
+  node=normalizeExpBase(node);
+  // 降幂：sin(x)^2 → (1-cos(2x))/2；cos(x)^2 → (1+cos(2x))/2
+  const pre=preSimplifyTrigSquare(node,v);
+  const target=pre||node;
+  let F=null;
+  try{F=integrateNode(target,v);}catch(_){F=null;}
+  if(!F)return null;
+  let Fs;
+  try{Fs=math.simplify(math.parse(F.toString())).toString();}catch(_){
+    try{Fs=F.toString();}catch(_2){return null;}
+  }
+  // ★ 用求导验证：d/dx F 必须等于原被积函数
+  let check;
+  try{check=math.simplify(math.derivative(Fs,v)).toString();}catch(_){return null;}
+  if(!sameFunctionNumerically(check,src,v))return null;
+  return {expr:Fs,latex:exprToLatex(Fs)};
+}
+
+// e^x → exp(x)。数学上完全等价，只是换成积分规则认识的形式。
+function normalizeExpBase(node){
+  try{
+    return node.transform(function(n){
+      if(n.isOperatorNode&&n.op==='^'&&n.args.length===2&&
+         n.args[0].isSymbolNode&&n.args[0].name==='e'){
+        return math.parse('exp('+n.args[1].toString()+')');
+      }
+      return n;
+    });
+  }catch(_){return node;}
+}
+
+// sin²/cos² 降幂，返回等价被积函数节点；不适用返回 null
+// 注意把 base 的括号拆掉：`(sin(x))^(2)` 的 base 是 ParenthesisNode，
+// 不拆就判断不出里面是 sin（踩过：∫sin²x 一直算不出）。
+function preSimplifyTrigSquare(node,v){
+  try{
+    while(node&&node.isParenthesisNode)node=node.content;
+    if(!(node.isOperatorNode&&node.op==='^'&&node.args.length===2))return null;
+    let [base,ex]=node.args;
+    while(base&&base.isParenthesisNode)base=base.content;
+    while(ex&&ex.isParenthesisNode)ex=ex.content;
+    let n;
+    try{n=Number(ex.compile().evaluate());}catch(_){return null;}
+    if(n!==2)return null;
+    if(!base.isFunctionNode)return null;
+    const fn=base.fn&&base.fn.name?base.fn.name:base.name;
+    const arg=base.args[0];
+    if(!arg)return null;
+    const T='('+arg.toString()+')';
+    if(fn==='sin')return math.parse('(1-cos(2*'+T+'))/2');
+    if(fn==='cos')return math.parse('(1+cos(2*'+T+'))/2');
+    if(fn==='tan')return math.parse('1/cos('+T+')^2-1');
+    // ★ sec²u = 1/cos²u、csc²u = 1/sin²u。
+    // 不转的话 integrateNode 的三条路全断：幂分支要求底数是变量或一次式
+    // （sec(x) 是函数节点）、INT_TABLE 里只有 sec(x) 没有 sec(x)^2、
+    // integrateReciprocalTrig 只认 cos/sin。转成分母形式后再走
+    // 「1/cos²u → tan u」那条现成的规则（用户报过 ∫sec²x 算不出）。
+    if(fn==='sec')return math.parse('1/cos('+T+')^2');
+    if(fn==='csc')return math.parse('1/sin('+T+')^2');
+  }catch(_){}
+  return null;
+}
+
+// 表达式串 → LaTeX（给 MathLive 显示用）
+function exprToLatex(s){
+  try{
+    const n=math.parse(String(s));
+    return n.toTex?n.toTex():String(s);
+  }catch(_){return String(s);}
+}
+
+// 用户输入的一般是「课本/键盘写法」：x^2、sqrt(x)、2x+1、y=x^2。
+// MathLive 要的是 LaTeX —— 直接把原文塞进去，sqrt(x) 就会原样显示成字母串。
+// 这里先过 latexToExpr（隐式乘法、函数名归一），再 math.js 转 LaTeX。
+// 已经是 LaTeX 的（含 \frac 这类命令，来自公式模式）原样返回，不重复加工。
+function textToLatex(text){
+  const s=String(text||'').trim();
+  if(!s)return '';
+  if(/\\[a-zA-Z]+/.test(s))return s;
+  const one=p=>{
+    const t=String(p||'').trim();
+    if(!t)return null;
+    try{
+      const node=math.parse(latexToExpr(t));
+      return tidyMathTex(node.toTex({parenthesis:'auto',implicit:'hide'}));
+    }catch(_){return null;}
+  };
+  // 带等号/不等号的：两边分别转，中间的关系符原样保留
+  const m=s.match(/^([^=<>≤≥≠]*)(=|≈|≠|≤|≥|<|>)([\s\S]*)$/);
+  if(m){
+    const L=one(m[1]),R=one(m[3]);
+    if(L!=null&&R!=null){
+      if(!L&&R!=null)return m[2]+' '+R;      // 只写了右边，前面别留空格
+      if(!R&&L!=null)return L+' '+m[2];
+      return L+' '+m[2]+' '+R;
+    }
+  }
+  const t=one(s);
+  return t!=null?t:s;
+}
+
+// math.js 的 toTex 输出统一整理一遍，让它和课本里的写法一致：
+//   1) 分数指数还原成根号：x^{3/2} → x\sqrt{x}，x^{1/2} → \sqrt{x}
+//   2) \mathrm{...} 去掉（函数名用标准正体，别加额外样式）
+//   3) \log → \ln（math.js 的 log 是自然对数）
+//   4) { x} 这种多余空格包一层的大括号去掉，字号/斜体才跟正文一致
+function tidyMathTex(tex){
+  let s=String(tex||'');
+
+  // ── 1) 分数指数 → 根号 ──
+  // 形如 { x}^{\frac{3}{2}} /  x^{\frac{3}{2}} / x^{\frac{1}{2}}
+  s=s.replace(/(\{[^{}]*\}|[A-Za-z0-9])\^\{?\\frac\{(\d+)\}\{2\}\}?/g,(m,base,num)=>{
+    const inner=String(base).replace(/^\{|\}$/g,'').trim();
+    const n=parseInt(num,10);
+    if(!inner)return m;
+    if(n===1)return inner+'\\sqrt{'+inner+'}';
+    const k=Math.floor(n/2);
+    const head=k>1?(inner+'^{'+k+'}'):inner;
+    return head+'\\sqrt{'+inner+'}';
+  });
+
+  // ── 2) 去掉 math.js 加的 \mathrm{} ──
+  s=s.replace(/\\mathrm\{([^{}]*)\}/g,'$1');
+
+  // ── 2.5) `\cdot` 后面紧跟字母时必须留空格 ──
+  //         LaTeX 的 \cdotx 会被当成未知命令 `\cdotx` 整条吞掉，
+  //         渲染出来是空白的（x\sqrt{x}\cdot2 → 分数下面那一大块消失）。
+  s=s.replace(/\\cdot(?=[A-Za-z])/g,'\\cdot ');
+
+  // ── 3) log 是自然对数 ──
+  s=s.replace(/\\log\b/g,'\\ln');
+
+  // ── 3.5) 系数前置：\frac{2\cdot x\sqrt{x}}{3} → \frac{2}{3}x\sqrt{x} ──
+  //        课本里系数写成分数、变量跟在后面，不会写成一整个大分数。
+  //        只处理「分子是纯乘式、分母是纯数字」这种最安全的形态。
+  //        ★ 必须放在第 4 步之前：那一步会把 `{3}` 削成 `3`，正则就匹配不上了。
+  s=s.replace(/\\frac\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}\{(\d+)\}/g,(m,num,den)=>{
+    const parts=num.split(/\\cdot|\\times/).map(t=>t.trim()).filter(Boolean);
+    if(parts.length<2)return m;
+    const iNum=parts.findIndex(t=>/^\d+(\.\d+)?$/.test(t));
+    if(iNum<0)return m;
+    const k=parseInt(parts[iNum],10);
+    const rest=parts.filter((_,i)=>i!==iNum).join('');
+    if(!rest)return m;
+    const d=parseInt(den,10);
+    const g=gcdNum(k,d);
+    const kk=k/g,dd=d/g;
+    if(dd===1)return (kk===1?'':String(kk))+rest;
+    return '\\frac{'+kk+'}{'+dd+'}'+rest;
+  });
+
+  // ── 4) 去掉 math.js 为排版加的多余大括号/空格 ──
+  //     math.js 会输出 `{ x}^3`、`\frac{1}{ x}`，前者的括号是废的，
+  //     后者里面那个空格也废。但 `\sqrt{x}` 的括号是必需的 ——
+  //     全局去括号会把式子削成 `\sqrtx`，渲染出一堆乱码（这个坑踩过）。
+  //     所以用「前面不是字母」来区分：命令名后面跟的括号保留，
+  //     其它位置的单字符括号就是纯装饰，去掉。
+  s=s.replace(/\{\s+/g,'{');                                    // `{ x` → `{x`
+  // `{x}^3` → `x^3`：括号在「非命令参数」位置时去掉
+  s=s.replace(/(?<![a-zA-Z])\{([A-Za-z0-9])\}(?!\})/g,(m,ch,off,str)=>{
+    // 后面紧跟 ^ 或 _ 或运算符 → 是底数，去括号；否则保留（可能是 \frac 的分母）
+    const rest=str.slice(off+m.length);
+    return /^[\^\_\)\]\+\-\*\/=,\s]|^$/.test(rest)?ch:m;
+  });
+  s=s.replace(/([\^_])\{([A-Za-z0-9])\}/g,'$1$2');               // `x^{3}` → `x^3`
+
+  // ── 4.6) 分式后面紧跟变量时，那个 \cdot 是多余的：\frac{2}{3}\cdot x → \frac{2}{3}x ──
+  s=s.replace(/(\\frac\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}\{[^{}]*\})\\cdot\s*(?![\d.])/g,'$1');
+
+  // ── 4.65) 数字与字母之间的乘号省略：2\cdot x → 2x（课本写法）──
+  //        但不能碰 a\cdot b 这种两个字母相乘，也不能碰 \sin 之类命令。
+  s=s.replace(/(\d)\\cdot\s*([A-Za-z])/g,'$1$2');
+
+  // ── 4.7) 括号内的排版空格去掉，\left( x\right) → \left(x\right) ──
+  s=s.replace(/(\\left[([]|\\left\|)\s+/g,'$1');
+  s=s.replace(/\s+\\right(?=[)\]|])/g,'\\right');
+
+  // ── 4.8) exp(…) 按课本写成 e^{…} ──
+  //         注意正则里 \right 必须写 \\right，写成 \right 会变成回车符（踩过）。
+  //         [^{}]* 会一路吃到下一个 \right)，把 expr 里后面那层的 \right)
+  //         也吞进来，拼出 `e^{x}\right)\cdot\left(...` 这种断码（踩过）。
+  //         改成「允许一层括号，但不许跨越 \right)」。
+  s=s.replace(/\\exp\\left\(((?:[^{}]|\{[^{}]*\})*?)\\right\)/g,'e^{$1}');
+  s=s.replace(/\\exp\(([^()]*)\)/g,'e^{$1}');
+
+  // ── 5) 把「省略括号的单字符参数」补全 ──
+  //     math.js 输出的 `\frac{x^3}3` 在 LaTeX 里合法，但一旦后面的字符
+  //     是字母（如 `\frac{x}3x`）就会歧义。统一补成 `\frac{x^3}{3}`，
+  //     渲染结果完全一样，但不会踩这种坑。
+  //     注意要跑两轮：\frac{x\sqrt{x}\cdot2}3 里外层补好后内层才暴露出来。
+  for(let i=0;i<4;i++){
+    s=s.replace(/\\(frac|sqrt|mathrm|text)\s*([A-Za-z0-9])(?![A-Za-z0-9{])/g,'\\$1{$2}');
+    // `{...}3` → `{...}{3}`：\frac 的第一个参数结束后紧跟的单个数字/字母
+    s=s.replace(/(\\frac\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\})([A-Za-z0-9])(?![A-Za-z0-9{])/g,'$1{$2}');
+  }
+
+  s=fixNegativeFraction(s);
+  // math.js 给单个符号也加前导空格（' x'），整行开头/等号两侧的空格去掉
+  s=s.replace(/^\s+/,'').replace(/\s+$/,'');
+  return s;
 }
 // 原函数更新后，同组的导函数标签和图像跟着重新求导、重绘。
 // depth 用于防止链式更新成环（正常最多几阶）。
@@ -3649,6 +6014,48 @@ function updateDerivGroup(srcEl,srcParsed,srcVar,depth){
 
 // 拖动
 let dragState=null;
+
+// 拖动时要一起走的「伙伴」对象。
+// 为什么需要：一张笔记里多组「函数标签 + 图像」，标签和图像一旦被拖开，
+// 就分不清哪张图属于哪个函数了（导函数更是如此，两组颜色位置都接近）。
+// 配对规则和求导那边保持一致：
+//   - 原函数：label.linkId === plot.linkId
+//   - 导函数：label.derivOf === plot.derivOf（同一个组号）
+// 原函数和一阶导是两组，各拖各的，不会牵成一串。
+function linkedPartners(el){
+  const out=[];
+  const seen=new Set();
+  const add=x=>{
+    if(!x||x===el||seen.has(x))return;
+    seen.add(x);out.push(x);
+  };
+  const linkId=el.dataset.linkId||'';
+  const derivOf=el.dataset.derivOf||'';
+  const isPlot=el.classList.contains('plot-obj');
+  if(isPlot){
+    // 图像 → 找它的标签（文字型和 MathLive 型都要找）
+    if(linkId){
+      document.querySelectorAll('#objLayer .obj[data-link-id="'+linkId+'"]')
+        .forEach(add);
+    }
+    if(derivOf){
+      document.querySelectorAll('#objLayer .obj[data-deriv-of="'+derivOf+'"]')
+        .forEach(x=>{if(!x.classList.contains('plot-obj'))add(x);});
+    }
+  }else{
+    // 标签 → 找它的图像；图像在 imgLayer
+    if(linkId){
+      document.querySelectorAll('#imgLayer .plot-obj[data-link-id="'+linkId+'"]')
+        .forEach(add);
+    }
+    if(derivOf){
+      document.querySelectorAll('#imgLayer .plot-obj[data-deriv-of="'+derivOf+'"]')
+        .forEach(add);
+    }
+  }
+  return out;
+}
+
 function startDrag(ev,el){
   if(ev.button!==undefined&&ev.button!==0)return;
   dragState={
@@ -3658,6 +6065,13 @@ function startDrag(ev,el){
     origWX:parseFloat(el.dataset.wx)||0,
     origWY:parseFloat(el.dataset.wy)||0
   };
+  // 记下伙伴对象各自的起始世界坐标：拖动时按同一个位移一起搬，
+  // 这样标签和图像之间的相对位置永远不变（不会越拖越歪）。
+  dragState.partners=linkedPartners(el).map(p=>({
+    el:p,
+    wx:parseFloat(p.dataset.wx)||0,
+    wy:parseFloat(p.dataset.wy)||0
+  }));
   // 捕获指针：手指滑出对象范围后仍能持续收到 move 事件（平板必须）
   try{el.setPointerCapture(ev.pointerId);}catch(_){}
   // ★ 文字/公式对象要能被双击编辑：preventDefault 会让安卓 WebView
@@ -3691,6 +6105,14 @@ function onDragMove(ev){
     grabInkUnder(dragState.el);   // 把图片范围内的笔迹切下来，让它跟着图片走
   }
   placeObj(dragState.el,dragState.origWX+dx,dragState.origWY+dy);
+  // 配对的标签/图像按同样的位移一起搬，保持相对位置不变
+  if(dragState.partners&&dragState.partners.length){
+    for(const p of dragState.partners){
+      if(!p.el.isConnected){p.el=null;continue;}
+      placeObj(p.el,p.wx+dx,p.wy+dy);
+    }
+    dragState.partners=dragState.partners.filter(p=>p.el);
+  }
   // 笔迹跟着图片走（矢量：只是渲染时临时加偏移）
   if(dragInkGroup){
     dragInkGroup.dx=dx;
@@ -4072,26 +6494,45 @@ mathInput.addEventListener('beforeinput',e=>{
 },true);
 
 // LaTeX → 可计算的表达式（math.js 语法）
-// 拆分粘连的标识符，解决两类真实输入：
-//   sinx   → sin*x   （函数名后面直接跟变量，数学键盘常见）
-//   x2     → x^2     （数学键盘按 x 再按 2，MathLive 存成字面量 "x2"）
-//   xx     → x*x     （连按两次变量）
+// 拆分粘连的标识符，解决真实输入里的几类粘连：
+//   sinx   → sin(x)   （函数名后面直接跟变量，数学键盘常见）
+//   bcosx  → b*cos(x) （系数写在函数名前面、不敲乘号，平板输入很常见）
+//   x2     → x^2      （数学键盘按 x 再按 2，MathLive 存成字面量 "x2"）
+//   xx     → x*x      （连按两次变量）
 // 已知函数名/常量原样保留，避免把 log10 拆坏。
-const GLUED_FUNCS=['sin','cos','tan','asin','acos','atan','sqrt','abs','log10','log2','log',
+// ★ 函数名按长度降序，保证 asin 比 sin 先匹配（否则 basinx 会变成 b*asin*x）。
+const GLUED_FUNCS=['sin','cos','tan','cot','sec','csc','sinh','cosh','tanh',
+  'asin','acos','atan','arcsin','arccos','arctan','sqrt','abs','log10','log2','log',
   'exp','max','min','pow','round','floor','ceil','nthRoot','sign','cbrt','ln'];
+const GLUED_SORTED=GLUED_FUNCS.slice().sort((a,b)=>b.length-a.length);
+function mapFnName(f){return f==='ln'?'log':f;}   // ln 在 math.js 里叫 log
 function splitGluedName(tok){
   if(KNOWN_NAMES.has(tok))return tok;
   // ln 是 log 的别名，必须先于下面的"纯字母串拆乘法"处理，
   // 否则 'ln' 会走到 /^[a-zA-Z]{2,}$/ 被拆成 'l*n'。
   if(tok==='ln')return 'log';
-  // 前缀是函数名，后面还粘着字母/数字
-  for(const f of GLUED_FUNCS){
+  // ① 前缀就是函数名：sinx → sin(x)
+  for(const f of GLUED_SORTED){
     if(tok.length>f.length&&tok.startsWith(f)){
       const rest=tok.slice(f.length);
       if(/^[a-zA-Z0-9]/.test(rest)){
-        const mapped=(f==='ln')?'log':f;   // ln 在 math.js 里叫 log
         // sinx → sin(x)，不能写成 sin*x（math.js 无法对函数对象求乘）
-        return mapped+'('+splitGluedName(rest)+')';
+        return mapFnName(f)+'('+splitGluedName(rest)+')';
+      }
+    }
+  }
+  // ② 函数名嵌在中间：bcosx → b*cos(x)、xcosx → x*cos(x)、bcos → b*cos
+  //    纯字母串默认按 x*x 拆，会把 cos 拆成 c*o*s —— 用户的「bcosx」于是
+  //    凭空多出 c、o、s 三个参数（踩过）。
+  if(/^[a-zA-Z][a-zA-Z0-9]*$/.test(tok)){
+    for(let i=1;i<tok.length;i++){
+      for(const f of GLUED_SORTED){
+        if(!tok.startsWith(f,i))continue;
+        const rest=tok.slice(i+f.length);
+        if(rest&&!/^[a-zA-Z0-9]/.test(rest))continue;
+        const pre=splitGluedName(tok.slice(0,i));
+        const piece=rest?(mapFnName(f)+'('+splitGluedName(rest)+')'):mapFnName(f);
+        return pre+'*'+piece;
       }
     }
   }
@@ -4103,43 +6544,173 @@ function splitGluedName(tok){
   return tok;
 }
 
+// LaTeX 里函数名后面可以不写括号：\sin x、\sin^2 x、\log x。TeX 把紧跟的
+// 一个「原子」（连同它的上标）当作自变量。不先还原成 sin(x) 的话，后面的
+// 命令替换只把 \sin 变成 sin 三个字母，`x\sin x` 会被拆成 x*s*i*n*x（踩过）。
+const IMPLICIT_FN=['sin','cos','tan','cot','sec','csc','sinh','cosh','tanh',
+  'arcsin','arccos','arctan','asin','acos','atan','ln','lg','log','exp','sqrt','abs'];
+function expandImplicitFuncArgs(s){
+  const CMDRX=/^\\([a-zA-Z]+)/;
+  // 自变量的边界：空格、命令、四则运算、各种括号都算停
+  const isStop=c=>/[\s\\+\-=*/,<>|[\]{}^()!?_]/.test(c);
+  let out='',i=0;
+  while(i<s.length){
+    if(s[i]!=='\\'){out+=s[i++];continue;}
+    const m=CMDRX.exec(s.slice(i));
+    if(!m){out+=s[i++];continue;}
+    const name=m[1];
+    if(IMPLICIT_FN.indexOf(name)<0){out+=m[0];i+=m[0].length;continue;}
+    let j=i+m[0].length;
+    // 上标紧跟在函数名后面：\sin^2 x / \sin^{2} x，作用在函数值上
+    let pw=null;
+    if(s[j]==='^'){
+      if(s[j+1]==='{'){const e=s.indexOf('}',j+1);if(e>0){pw=s.slice(j+2,e);j=e+1;}}
+      else{pw=s[j+1];j+=2;}
+    }
+    // \sin^{-1} x 是反正弦的老写法，不能当成 (sin x)^(-1)
+    let invName=null;
+    if(pw!=null&&/^\s*-\s*1\s*$/.test(pw)){
+      const INV={sin:'asin',cos:'acos',tan:'atan',sinh:'asinh',cosh:'acosh',tanh:'atanh'};
+      if(INV[name]){invName=INV[name];pw=null;}
+    }
+    // 读自变量
+    let arg=null,bareArg=false;
+    while(s[j]===' ')j++;
+    if(s[j]==='{'){const e=s.indexOf('}',j);if(e>0){arg=s.slice(j+1,e);j=e+1;}}
+    else if(s[j]==='('){
+      let d=0,k=j;
+      for(;k<s.length;k++){
+        if(s[k]==='(')d++;
+        else if(s[k]===')'){d--;if(!d){k++;break;}}
+      }
+      arg=s.slice(j+1,k-1);j=k;
+    }else if(s[j]&&!isStop(s[j])){
+      const st=j;
+      while(j<s.length&&!isStop(s[j]))j++;
+      arg=s.slice(st,j);
+      bareArg=true;
+    }
+    if(arg==null||!String(arg).trim()){
+      // 后面没有东西可当自变量（比如单独一个 \sin），原样留着
+      out+=m[0];i=i+m[0].length;continue;
+    }
+    // 裸写时紧跟的上标属于自变量本身：\sin x^2 → sin(x^2)
+    // 带括号的 \sin(x)^2 按惯例是 (sin x)²，不能吞进来。
+    if(bareArg){
+      while(s[j]===' ')j++;
+      if(s[j]==='^'){
+        let k=j+1,p=null;
+        if(s[k]==='{'){const e=s.indexOf('}',k);if(e>0){p=s.slice(k+1,e);k=e+1;}}
+        else{p=s[k];k++;}
+        if(p!=null){arg=arg+'^('+p+')';j=k;}
+      }
+    }
+    const inner=expandImplicitFuncArgs(arg);
+    const call=(invName||name)+'('+inner+')';
+    const piece=pw!=null?('('+call+')^('+pw+')'):call;
+    // `x\sin x` 拼出来会是 `xsin(x)`，得补乘号；`2\sin x` 同理。
+    const prev=out.slice(-1);
+    out+=(prev&&/[0-9a-zA-Z_)\]]/.test(prev)?'*'+piece:piece);
+    i=j;
+  }
+  return out;
+}
+
 function latexToExpr(latex){
   let s=String(latex||'');
+  s=s.replace(/\\left|\\right/g,'');
+  s=s.replace(/\\[,;:!]/g,' ');
+  // 反正弦/反余弦的老写法 sin^{-1}、\sin^{-1}：不是「sin 的 -1 次方」。
+  // 必须在展开隐式参数之前换掉，否则会被当成幂再拆开。
+  var INVFN={sin:'asin',cos:'acos',tan:'atan',sinh:'asinh',cosh:'acosh',tanh:'atanh'};
+  s=s.replace(/(\\?(?:arc)?(?:sin|cos|tan|sinh|cosh|tanh))\s*\^\s*\{?\s*-\s*1\s*\}?/g,function(m,n){
+    const b=n.replace(/^\\/,'').replace(/^arc/,'');
+    return INVFN[b]?('\\'+INVFN[b]):m;
+  });
+  // 0) 上标数字字符 → ^k。手机输入法、粘贴的课本原文常是 sec²x、x²，
+  //    不归一的话 ² 会被当成未知字符，整条式子解析失败（用户报过 ∫sec²x）。
+  var SUP={'⁰':'0','¹':'1','²':'2','³':'3','⁴':'4','⁵':'5','⁶':'6','⁷':'7','⁸':'8','⁹':'9'};
+  s=s.replace(/[⁰¹²³⁴⁵⁶⁷⁸⁹]+/g,function(m){
+    return '^'+m.split('').map(function(c){return SUP[c];}).join('');
+  });
+  // 0.5) 先把「\sin x」这类隐式自变量还原成 sin(x)
+  s=expandImplicitFuncArgs(s);
   // 1) 分数/根号（先处理完整的花括号结构）
   s=s.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'(($1)/($2))');
   s=s.replace(/\\sqrt\{([^{}]*)\}/g,'sqrt($1)');
-  s=s.replace(/\\left|\\right/g,'');
   // 2) 上标 x^{2} -> ^(2)
   s=s.replace(/\^\{([^{}]*)\}/g,'^($1)');
   // 3) 剩余花括号 -> 圆括号
   s=s.replace(/\{([^{}]*)\}/g,'($1)');
   s=s.replace(/[{}]/g,'');
   // 4) LaTeX 命令 -> math.js 名字
-  var FUNCS={sin:'sin',cos:'cos',tan:'tan',arcsin:'asin',arccos:'acos',arctan:'atan',
-    ln:'log',log:'log10',exp:'exp',theta:'theta',alpha:'alpha',beta:'beta',
+  //    \log 按自然对数（和积分表 INT_TABLE 里的 log 一致），\lg 才是以 10 为底
+  var FUNCS={sin:'sin',cos:'cos',tan:'tan',cot:'cot',sec:'sec',csc:'csc',
+    sinh:'sinh',cosh:'cosh',tanh:'tanh',arcsin:'asin',arccos:'acos',arctan:'atan',
+    ln:'log',log:'log',lg:'log10',exp:'exp',theta:'theta',alpha:'alpha',beta:'beta',
     pi:'pi',times:'*',cdot:'*',div:'/'};
   s=s.replace(/\\([a-zA-Z]+)/g,function(m,name){
     return FUNCS[name]!==undefined?FUNCS[name]:m;
   });
-  // 5) 去空白
+  // 4.5) 第 0 步展开出来的函数名已经不带反斜杠了，别名同样要归一，
+  //      否则 `\arcsin x` 会剩下 arcsin(x)，被后面的拆词砍成 a*r*c*s*i*n。
+  var ALIAS={arcsin:'asin',arccos:'acos',arctan:'atan',arccot:'acot',ln:'log',lg:'log10'};
+  s=s.replace(/\b(arcsin|arccos|arctan|arccot|ln|lg)\b/g,function(m){return ALIAS[m]||m;});
+  // 5) 去空白。但空白夹在两个操作数之间其实是隐式乘号：
+  //    `x sin(x)`、`2 x` 都必须先补成 `x*sin(x)`、`2*x`，
+  //    否则直接删空白会黏成 `xsin(x)`，再被下面的拆词逻辑拆成 x*s*i*n。
+  var FNNAME='sin|cos|tan|cot|sec|csc|sinh|cosh|tanh|asin|acos|atan|log|log10|lg|exp|sqrt|abs';
+  // 函数名和它的括号之间：空白直接丢掉，不能补乘号
+  s=s.replace(new RegExp('\\b('+FNNAME+')\\s+\\(','g'),'$1(');
+  // 4.7) 键盘写法「sec^2 x」「cos^2x」「sin^2(2x)」：指数写在函数名后面，
+  //      作用在函数值上，要变成 sec(x)^2 而不是 sec^2*x ——
+  //      后者会被 math.js 当成「sec 的 2 次方乘 x」，积分全落空
+  //      （用户报过 ∫sec²x 求不出原函数）。
+  s=s.replace(new RegExp('\\b('+FNNAME+')\\s*\\^\\s*(\\d+)\\s*\\(([^()]*)\\)','g'),'$1($3)^$2');
+  // 自变量带系数也要认：cos^2 2x → cos(2*x)^2。漏了这条，`cos^2 2x` 会被读成
+  // cos(2)^2·x（把 2x 的 x 丢掉），积分还能算出个错答案，比算不出更糟。
+  s=s.replace(new RegExp('\\b('+FNNAME+')\\s*\\^\\s*(\\d+)\\s*(\\d+(?:\\.\\d+)?[a-zA-Z]\\d*)','g'),'$1($3)^$2');
+  s=s.replace(new RegExp('\\b('+FNNAME+')\\s*\\^\\s*(\\d+)\\s*([a-zA-Z]\\d*|\\d+(?:\\.\\d+)?)','g'),'$1($3)^$2');
+  // 键盘写法「sin x」：函数名后跟空格再跟一个原子，补成 sin(x)。
+  // 原子可以带指数：sin x^2 → sin(x^2)、sin 2x → sin(2x)。
+  var KATOM='(?:[a-zA-Z]\\d*|\\d+(?:\\.\\d+)?[a-zA-Z]\\d*)';
+  var KPOW='(?:\\^\\s*(?:\\{[^{}]*\\}|[a-zA-Z0-9.]+))?';
+  s=s.replace(new RegExp('\\b('+FNNAME+')\\s+('+KATOM+KPOW+')','g'),'$1($2)');
+  s=s.replace(/([0-9a-zA-Z_)\]])\s+([a-zA-Z_(])/g,'$1*$2');
   s=s.replace(/\s+/g,'');
   // 5.5) 拆分粘连的标识符（sinx / x2 / xx）
   s=s.replace(/[a-zA-Z_][a-zA-Z0-9_]*/g,tok=>splitGluedName(tok));
   // 6) 隐式乘法，但保护函数名（函数名后面跟括号时不能插乘号）
-  var FN='sin|cos|tan|asin|acos|atan|log|log10|exp|sqrt|abs';
-  // 数字后跟左括号：2( -> 2*(
-  s=s.replace(/(\d)\(/g,'$1*(');
+  var FN=FNNAME;
+  // 数字后跟左括号：2( -> 2*(。函数名末尾是数字的（log10、log2）不能拆，
+// 所以要求数字前面不是字母：否则 log10( 会变成 log10*(（踩过）。
+  s=s.replace(/(^|[^a-zA-Z_\d])(\d+)\(/g,'$1$2*(');
   // 数字后跟字母：2x -> 2*x（函数名前面不插）
   s=s.replace(new RegExp('(\\d)(?!(?:'+FN+')\\b)([a-zA-Z])','g'),'$1*$2');
   // 右括号后跟数字或字母：)x -> )*x
   s=s.replace(new RegExp('\\)(?!(?:'+FN+')\\b)([a-zA-Z0-9])','g'),')*$1');
-  // 右括号后跟左括号
+  // 右括号后跟左括号：)( -> )*(。但 math.js 会把 `x(1+x)` 读成「x 是函数」，
+  // 所以 `2x(1+x)` 光有 `2*x(1+x)` 还不够，必须变成 `2*x*(1+x)`。
   s=s.replace(/\)\(/g,')*(');
+  s=s.replace(/([a-zA-Z_][a-zA-Z0-9_]*[\])]*|[)\]])\(/g,function(m){
+    // 只处理前面是「操作数」的情况；函数名后面紧跟括号是调用，不插
+    const head=m.slice(0,-1);
+    const tailName=(head.match(/[a-zA-Z_][a-zA-Z0-9_]*$/)||[''])[0];
+    if(tailName&&KNOWN_NAMES.has(tailName))return m;
+    if(tailName&&GLUED_FUNCS.indexOf(tailName)>=0)return m;
+    // 课本里 f/g/h 后面跟括号写的是自定义函数 f(x)=…，不是 f*(x)
+    if(/^[fgh]$/.test(tailName))return m;
+    return head+'*(';
+  });
   return s;
 }
 // 找出表达式里的未知变量（排除函数名和常量）
-const KNOWN_NAMES=new Set(['sin','cos','tan','asin','acos','atan','sqrt','abs','log','log10',
-  'exp','pi','e','max','min','pow','round','floor','ceil','nthRoot','log2','sign','cbrt']);
+// math.js 内置的函数名/常量。这里漏一个（比如 sec），它就会被当成「参数」，
+// 反验时被代入具体数值把同名函数遮蔽掉，正确结果反被判错（踩过：∫tan²x）。
+const KNOWN_NAMES=new Set(['sin','cos','tan','cot','sec','csc','asin','acos','atan','acot',
+  'sinh','cosh','tanh','coth','asinh','acosh','atanh',
+  'sqrt','abs','log','log10','log2','lg','ln','exp','pi','e','tau','phi',
+  'max','min','pow','round','floor','ceil','nthRoot','sign','cbrt']);
 function findVars(expr){
   const names=expr.match(/[a-zA-Z_][a-zA-Z0-9_]*/g)||[];
   return [...new Set(names.filter(n=>!KNOWN_NAMES.has(n)))];
@@ -4728,10 +7299,6 @@ document.getElementById('mathPlotBtn').onclick=()=>{
     const wr=wrap.getBoundingClientRect();
     w=screenToWorld(wr.width/2-160,wr.height/2-100);
   }
-  // ★ 视口钳制：保证整张图（PLOT_W×PLOT_H）落在可见范围内。
-  // 之前点画布太靠下/太靠右时，图会被推到屏幕外，表现为"点了画图却看不见"。
-  w=clampWorldToViewport(w.x,w.y,PLOT_W,PLOT_H);
-
   const raw=currentInputText().trim();   // 原文，resetInputPanel 前取好
   pushUndo();
   const plot=createPlotObj(w.x,w.y,parsed,varName,paramNames.length?initParams:null);
@@ -4739,14 +7306,23 @@ document.getElementById('mathPlotBtn').onclick=()=>{
   // 原函数以文字形式放在图像上方（同一个撤销点，一次撤销一起消失）
   // 用 linkId 把两者绑定：双击标签改表达式，退出编辑后图像跟着重绘
   // 函数标签用 MathLive 渲染成数学字体（斜体 x、上标等），和公式对象同一套
-  const label=raw.includes('=')?raw:('y = '+raw);
-  const labelEl=createMathObj(w.x,w.y-40,label,{color:inputColor});
+  const label=textToLatex(raw.includes('=')?raw:('y = '+raw));
+  const labelEl=createMathObj(w.x,w.y,label,{color:inputColor});
+  // 标签在上、图像在下，整块钳进视口。以前这里是「标签 wy-40、图不钳制」，
+  // 两个毛病：MathLive 异步排版后带分式/根号的标签比 40 高得多会压进图里；
+  // 钳制又漏乘 scale，放大画布后图会飘出屏幕 —— 就是「位置有时候不一样」。
+  // 排完版再摆几次（MathLive 高度会变）。
+  layoutPlotBlock(plot,labelEl,w.x,w.y);
+  panBlockIntoView(plot,labelEl);
+  requestAnimationFrame(()=>{if(plot.isConnected){layoutPlotBlock(plot,labelEl,w.x,w.y);panBlockIntoView(plot,labelEl);}});
+  setTimeout(()=>{if(plot.isConnected){layoutPlotBlock(plot,labelEl,w.x,w.y);panBlockIntoView(plot,labelEl);}},150);
+  setTimeout(()=>{if(plot.isConnected){layoutPlotBlock(plot,labelEl,w.x,w.y);panBlockIntoView(plot,labelEl);}},420);
   // 注意：createPlotObj 内部已经生成了 linkId（滑块靠它找图像），这里必须复用，
   // 否则滑块会跟随一个不存在的 id，被 syncParamPanels 判成孤儿直接删掉。
   const linkId=plot.dataset.linkId||('lnk'+Date.now().toString(36));
   plot.dataset.linkId=linkId;
   labelEl.dataset.linkId=linkId;
-  addDerivButton(labelEl);   // 函数标签也要能点 f′ 求导（之前只有 restoreObjs 补挂，直接插入时漏了）
+  addCalcButtons(labelEl);   // 函数标签也要能点 f′/∫（之前只有 restoreObjs 补挂，直接插入时漏了）
   selectObj(null);   // 不自动选中
   mathPanel.classList.remove('show');
   toast('已插入函数图像 y = '+parsed);
@@ -5050,9 +7626,22 @@ document.getElementById('mathInsertBtn').onclick=()=>{
     return;
   }
 
-  const expr=latexToExpr(raw);
+  // ★ 输入的是积分式子（\int f dx / ∫f dx / int(f,x)）→ 直接算出来，插入结果
+  const integ=solveIntegralInput(raw);
+  if(integ){
+    pushUndo();
+    const el=createMathObj(w.x,w.y,integ.latex,{color:inputColor});
+    if(!el){toast('插入失败');return;}
+    selectObj(null);
+    mathPanel.classList.remove('show');
+    toast(integ.kind==='def'?'已求出定积分':'原函数：'+integ.plain.split('=')[1].trim());
+    pendingInsertPos=null;
+    resetInputPanel();
+    return;
+  }
+
   pushUndo();
-  const el=createMathObj(w.x,w.y,raw);
+  const el=createMathObj(w.x,w.y,textToLatex(raw));
   selectObj(null);   // 不自动选中，避免显示选中框
   mathPanel.classList.remove('show');
   toast('已插入公式');
@@ -5104,6 +7693,11 @@ function createMathObj(wx,wy,latex,opts){
   try{mf.value=latex;}catch(_){mf.setAttribute('value',latex);}
   if(col){el.style.color=col;mf.style.setProperty('color',col,'important');}
   el.appendChild(mf);
+  // ★ 必须在这里就挂上 _mathField：hostIsIntegral()/hostMathSource() 都先读它，
+  //   没有的话只能退到 .txt-inner（math-field 里根本没有），
+  //   于是插入一条积分式子后按钮仍显示「求原函数」（踩过）。
+  //   以前是在 enterEdit() 末尾才赋值，只对"手动双击编辑过"的对象生效。
+  el._mathField=mf;
   objLayer.appendChild(el);
   attachObjBehavior(el,'math');
 
@@ -5136,11 +7730,48 @@ function createMathObj(wx,wy,latex,opts){
   mathPlotBtn.addEventListener('pointerup',ev=>{ev.stopPropagation();ev.preventDefault();});
   mathPlotBtn.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault();});
 
+  // 「求原函数 / 求值」按钮：和「插入函数图像」并排，同样在编辑态显示。
+  // 普通函数 → 「求原函数」，在下方追加一行原函数公式；
+  // 积分式子（含 ∫）→ 「求值」，直接算出这个积分的值（积分式再求原函数没意义）。
+  const mathIntegBtn=document.createElement('button');
+  mathIntegBtn.className='math-integbtn';
+  mathIntegBtn.type='button';
+  el.appendChild(mathIntegBtn);
+  // 按钮文案随内容变：积分式子显示「求值」，普通函数显示「求原函数」
+  const syncIntegBtn=()=>{
+    const isInt=hostIsIntegral(el);
+    if(isInt){
+      mathIntegBtn.title='算出这个积分式子的值';
+      mathIntegBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M5 12h14"/>'+
+        '<path d="M12 5v14"/></svg>求值';
+    }else{
+      mathIntegBtn.title='求这个函数的原函数（不定积分）';
+      mathIntegBtn.innerHTML='<svg viewBox="0 0 24 24"><path d="M9 20c1.5 1 3 1 4-1"/>'+
+        '<path d="M13 4c-1-2-2.5-2-4-1"/><path d="M10 5 14 19"/></svg>求原函数';
+    }
+  };
+  syncIntegBtn();
+  el._syncIntegBtn=syncIntegBtn;
+  mathIntegBtn.addEventListener('pointerdown',ev=>{
+    ev.stopPropagation();
+    ev.preventDefault();
+    el._plotPress=true;      // 和画图按钮同一套：这次失焦不算退出编辑
+    try{
+      if(hostIsIntegral(el))evalIntegralFromEl(el);
+      else integrateFromEl(el);
+    }finally{
+      setTimeout(()=>{el._plotPress=false;},0);
+    }
+  });
+  mathIntegBtn.addEventListener('pointerup',ev=>{ev.stopPropagation();ev.preventDefault();});
+  mathIntegBtn.addEventListener('click',ev=>{ev.stopPropagation();ev.preventDefault();});
+
   // 双击编辑：只进入编辑态，不自动弹键盘（用户要求"点键盘按钮才弹"）。
   // manual 模式下聚焦不会自动弹，所以键盘收得住；需要符号时用户自己点键盘按钮。
   const enterEdit=()=>{
     if(el.classList.contains('editing'))return;
     el.classList.add('editing');
+    if(el._syncIntegBtn)el._syncIntegBtn();   // 内容可能是积分式，按钮文案跟着换
     mf.removeAttribute('read-only');
     // 自绘数学键盘开着时保持 inputmode=none（不然两套键盘一起弹）；
     // 键盘没开时才解除，让安卓系统输入法正常弹出。
@@ -5168,7 +7799,8 @@ function createMathObj(wx,wy,latex,opts){
     if(el.classList.contains('editing'))return;
     // 手柄/删除/求导按钮不算
     if(ev.target.closest&&(ev.target.closest('.obj-handle')||ev.target.closest('.obj-del')
-       ||ev.target.closest('.obj-deriv')||ev.target.closest('.math-plotbtn')))return;
+       ||ev.target.closest('.obj-deriv')||ev.target.closest('.math-plotbtn')
+       ||ev.target.closest('.math-integbtn')))return;
     mDown={x:ev.clientX,y:ev.clientY,t:performance.now()};
   },true);
   el.addEventListener('pointerup',ev=>{
@@ -5261,10 +7893,12 @@ function plotFromMathObj(srcEl){
     return;
   }
   // 位置：公式正下方。公式框高度是屏幕像素，除以 scale 换成世界坐标。
+  const s=scale||1;
   const wx=parseFloat(srcEl.dataset.wx)||0;
-  const wy=(parseFloat(srcEl.dataset.wy)||0)
-    +(srcEl.getBoundingClientRect().height/(scale||1))+16;
-  const pos=clampWorldToViewport(wx,wy,PLOT_W,PLOT_H);
+  const srcH=srcEl.getBoundingClientRect().height/s;
+  const wy=(parseFloat(srcEl.dataset.wy)||0)+srcH+16;
+  // 钳制参数是屏幕像素，必须乘 scale（漏乘时放大画布后图会跑到屏幕外）
+  const pos=clampWorldToViewport(wx,wy,PLOT_W*s,PLOT_H*s);
   const initParams={};
   paramNames.forEach(k=>{initParams[k]=1;});
   pushUndo();
@@ -5284,6 +7918,8 @@ function plotFromMathObj(srcEl){
   // 公式标签也挂上求导按钮（与画图按钮生成的标签保持一致）
   if(!srcEl.querySelector('.obj-deriv'))addDerivButton(srcEl);
   selectObj(null);
+  // 公式下方空间不够时整体上移视图，保证整张图看得见
+  panBlockIntoView(plot,null);
   toast('已插入函数图像');
 }
 
@@ -5372,18 +8008,12 @@ function syncParamPanels(){
     const pw=Math.max(120,(parseFloat(plot.dataset.w||PLOT_W)*scale));
     // 收起状态存在图像元素上：折叠时只留右下角那个三角按钮
     const collapsed=plot.dataset.slidersCollapsed==='1';
-    // 滑块面板不能掉出可视区：图像贴近画布底边时，往下排的滑块会跑到屏幕外，
-    // 用户既看不到也点不到（和导函数图掉出屏幕是同一类问题）。
-    // 超出画布底边就整体上移到"刚好贴住底边"的位置。
-    const wrapH=canvasWrap.getBoundingClientRect().height;
-    let totalH=0;
-    if(!collapsed)list.forEach(p=>{totalH+=(p.offsetHeight||32)+4;});
-    let startTop=base.y;
-    if(!collapsed&&totalH>0){
-      const maxTop=wrapH-8-totalH;
-      if(startTop>maxTop)startTop=Math.max(6,maxTop);
-    }
-    let accTop=startTop;
+    // 世界锚定：像右侧 y 范围滚动条一样完全跟着图像走，不做视口钳制。
+    // 旧实现会把整组面板"压"进画布底边（startTop = maxTop），
+    // 平移画布时图像动了、面板却被钉在屏幕边上不动，
+    // 用户看到的就是"划屏幕滑块卡在边缘/跟不上图像"。
+    // 图像跑出屏幕，滑块跟着跑出去才对（和 .yrange-bar 一致）。
+    let accTop=base.y;
     list.forEach(panel=>{
       if(collapsed){panel.style.display='none';return;}
       panel.style.display='';
@@ -5566,33 +8196,35 @@ function ensurePlotYRange(el){
   return false;
 }
 
-// 在图像右侧创建 y 范围滚动条
+// 在图像右侧创建 y 范围滚动条。
+// 三个手势：上下拖动 = 平移可见 y 区间；单击（没拖）= 打开坐标范围设置；
+// 双击 = 恢复自动 y 范围。拖和单击的区分靠 down/up 之间的位移量。
 function createYRangeBar(el){
   const bar=document.createElement('div');
   bar.className='yrange-bar';
   bar.dataset.followId=el.dataset.linkId||'';
-  bar.title='上下拖动：平移 y 轴范围（双击恢复自动）';
+  bar.title='上下拖动平移 y 轴，单击设坐标范围，双击恢复自动';
   const thumb=document.createElement('div');
   thumb.className='yrange-thumb';
   bar.appendChild(thumb);
   objLayer.appendChild(bar);
 
   let drag=null;
+  let clickTimer=0;   // 单击延迟：双击时第一下不能立刻弹浮层
   const applyDelta=dyPx=>{
-    if(!drag)return;
     const yr=plotYRangeOf(el);
     if(!yr)return;
     // ★ 必须用真实高度：条刚创建时可能还没完成布局（高度是 0 或 1），
     // 除以 1 会让拖 1px 就平移一整屏，y 范围直接飞掉（实测 ylo 冲到 -51412）。
     const barH=Math.max(60,bar.offsetHeight||0);
-    // 拖满整条 = 平移一屏高度的 y 区间
+    // 向下拖 (dy>0) → 看更小的 y，所以取负
     shiftPlotYRange(el,(-dyPx/barH)*(yr.hi-yr.lo));
   };
   bar.addEventListener('pointerdown',ev=>{
     ev.stopPropagation();
     ev.preventDefault();
     if(!ensurePlotYRange(el))return;
-    drag={y:ev.clientY,id:ev.pointerId};
+    drag={y:ev.clientY,id:ev.pointerId,startY:ev.clientY,moved:0};
     try{bar.setPointerCapture(ev.pointerId);}catch(_){}
     pushUndoOnce();
   });
@@ -5602,16 +8234,40 @@ function createYRangeBar(el){
     ev.preventDefault();
     const dy=ev.clientY-drag.y;
     drag.y=ev.clientY;
+    drag.moved=Math.max(drag.moved,Math.abs(ev.clientY-drag.startY));
     applyDelta(dy);
   });
+  let lastTapAt=0;            // 自己判双击：平板触摸不保证派发 dblclick
+  const resetYRange=()=>{
+    delete el.dataset.ylo;delete el.dataset.yhi;delete el.dataset.yoff;
+    redrawPlotCanvas(el);
+    syncYRangeBars();
+    markCanvasDirty();
+    toast('已恢复自动 y 范围');
+  };
   const endDrag=ev=>{
     if(!drag)return;
     if(ev)ev.stopPropagation();
+    const moved=drag.moved;
     drag=null;
     markCanvasDirty();
+    if(moved>=4)return;       // 拖过了：既不算单击也不算双击
+    const now=Date.now();
+    // 两次「原地轻点」间隔 < 350ms 视为双击（和文字对象那套兜底一致）
+    if(now-lastTapAt<350){
+      lastTapAt=0;
+      clearTimeout(clickTimer);
+      resetYRange();
+      return;
+    }
+    lastTapAt=now;
+    // 单击：延时 260ms 再弹坐标范围设置，给第二下留判定时间；
+    // 真双击（dblclick 或上面那支）会把它取消掉。
+    clearTimeout(clickTimer);
+    clickTimer=setTimeout(()=>openPlotSettings(el),260);
   };
   bar.addEventListener('pointerup',endDrag);
-  bar.addEventListener('pointercancel',endDrag);
+  bar.addEventListener('pointercancel',()=>{if(drag){drag=null;markCanvasDirty();}});
   // 滚轮微调；别让画布缩放抢走
   bar.addEventListener('wheel',ev=>{
     ev.stopPropagation();
@@ -5622,15 +8278,13 @@ function createYRangeBar(el){
     const barH=Math.max(60,bar.offsetHeight||0);
     shiftPlotYRange(el,(-ev.deltaY/barH)*(yr.hi-yr.lo));
   });
-  // 双击：恢复自动 y 范围
+  // 桌面鼠标的双击（触摸屏走上面 endDrag 里的自判）
   bar.addEventListener('dblclick',ev=>{
     ev.stopPropagation();
     ev.preventDefault();
-    delete el.dataset.ylo;delete el.dataset.yhi;delete el.dataset.yoff;
-    redrawPlotCanvas(el);
-    syncYRangeBars();
-    markCanvasDirty();
-    toast('已恢复自动 y 范围');
+    lastTapAt=0;
+    clearTimeout(clickTimer);   // 双击别顺手弹出坐标范围浮层
+    resetYRange();
   });
   return bar;
 }
@@ -5645,27 +8299,29 @@ function syncYRangeBars(){
     const pw=parseFloat(plot.dataset.w||PLOT_W);
     const ph=parseFloat(plot.dataset.h||PLOT_H);
     const topLeft=worldToScreen(px,py);
-    const h=ph*scale;
+    const h=Math.max(40,ph*scale);
     // 世界锚定：像参数滑块一样跟着图像走，不做视口钳制。
     // 之前把条"钳进可视区"的做法在平移画布时会把它钉在屏幕边缘不动，
     // 用户看到的就是"划屏幕滑条卡在边缘"。图像右边缘出屏时，滑条跟着出屏才对。
     bar.style.left=(topLeft.x+pw*scale+6)+'px';
     bar.style.top=topLeft.y+'px';
-    bar.style.height=Math.max(40,h)+'px';
-    // 滑块位置反映已平移量；以 ±2 屏为量程
+    bar.style.height=h+'px';
+    // 滑块位置反映已平移量；以 ±3 屏为量程
     const yr=plotYRangeOf(plot);
     const thumb=bar.querySelector('.yrange-thumb');
     if(!thumb)return;
-    const th=thumb.offsetHeight||28;
+    thumb.style.height='32px';
     if(!yr){thumb.style.top='50%';thumb.style.transform='translateY(-50%)';return;}
     const span=yr.hi-yr.lo;
     const off=parseFloat(plot.dataset.yoff)||0;
     const frac=Math.max(-1,Math.min(1,off/(span*3)));
+    const th=thumb.offsetHeight||32;
     const usable=Math.max(0,h-th);
     const topPx=(1-frac)/2*usable;   // 上移(正值) → 滑块靠上
     thumb.style.top=topPx+'px';
     thumb.style.transform='none';
   });
+  if(typeof syncGrabButtons==='function')syncGrabButtons();
 }
 
 function createPlotObj(wx,wy,expr,varName,params){
@@ -5847,6 +8503,12 @@ document.addEventListener('visibilitychange',()=>{
 
 // 防止页面滚动/缩放
 document.addEventListener('gesturestart',e=>e.preventDefault());
+window.__dbg={solveIntegralInput,integrateExpr,integrateNode,latexToExpr,
+  numericIntegralValue,sameFunctionNumerically,polyCoeffs,integrateRational,
+  integrateSqrtQuadratic,integrateReciprocalSqrt,integratePolyLog,
+  integratePolyParts,integrateBySubstitution,preSimplifyTrigSquare,
+  FORMULA_BOOK,openFormulaBook,formulaBookClose,insertFormulaFromBook,
+  getFormulaCard:()=>formulaCardEl};
 })();
 </script>
 </body>

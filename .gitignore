@@ -31,3 +31,6 @@ _collab/
 
 # 本地打包用的密钥脚本（含 API Key，绝不能提交）
 www/recog-default.js
+
+# 电脑端单文件版（内联了百度密钥，绝不能提交）
+www/亡灵数学画板-带密钥.html
