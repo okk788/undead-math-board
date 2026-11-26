@@ -3500,20 +3500,26 @@ function deriveFromEl(host){
   // 锚点：从源函数图像右下角往下排；只有标签时退而用标签位置
   let ax,ay;
   const anchorPlot=host.classList.contains('plot-obj')?host:hostPlot;
-  if(anchorPlot){ax=parseFloat(anchorPlot.dataset.wx);ay=parseFloat(anchorPlot.dataset.wy)+PLOT_H+60;}
-  else{ax=parseFloat(host.dataset.wx);ay=parseFloat(host.dataset.wy)+90;}
-  // 导函数图也要整块落在可视区内：原图靠近底部时，直接往下排会掉出屏幕，
-  // 连它自己的参数滑块和收起按钮都看不见（实测 y 到 979，画布底边才 795）。
-  // 掉出屏幕就改放到原图右侧；右侧也放不下再钳制回视口内。
+  const anchorEl=anchorPlot||host;
+  // ★ 用对象「现在」的屏幕位置来放导函数，不要用存储的原始坐标：
+  // 用户拖动过原函数后，按 dataset.wx/wy 放会叠在错误的位置上。
   {
-    const vp=(function(){const c=clampWorldToViewport(ax,ay,PLOT_W,PLOT_H);return c;})();
-    if(vp.y!==ay||vp.x!==ax){
-      const rightX=(anchorPlot?parseFloat(anchorPlot.dataset.wx):ax)+PLOT_W+40;
-      const rightY=(anchorPlot?parseFloat(anchorPlot.dataset.wy):ay);
-      const rp=clampWorldToViewport(rightX,rightY,PLOT_W,PLOT_H);
-      // 右侧确实能放下（没被钳回原位）才用右侧，否则用钳制后的位置
-      if(Math.abs(rp.x-rightX)<1&&Math.abs(rp.y-rightY)<1){ax=rightX;ay=rightY;}
-      else{ax=vp.x;ay=vp.y;}
+    const cr=canvas.getBoundingClientRect();
+    const ar=anchorEl.getBoundingClientRect();
+    const gap=anchorPlot?60:90;   // 贴在原图下方 60px（世界单位换算回屏幕 60px）
+    const w=screenToWorld(ar.left-cr.left, ar.bottom-cr.top+gap);
+    ax=w.x;ay=w.y;
+  }
+  // 导函数图优先放原图当前位置正下方；放不下（会掉出屏幕底边）就改放右侧；
+  // 右侧也放不下就直接按当前位置放，不再钳回视口 —— 钳制会把图挪回原图身上
+  // 造成重叠（用户反馈"拖动后生成的会重叠"）。出屏时用户平移一下即可。
+  {
+    const fits=(wx,wy)=>Math.abs(clampWorldToViewport(wx,wy,PLOT_W,PLOT_H).y-wy)<1
+                      &&Math.abs(clampWorldToViewport(wx,wy,PLOT_W,PLOT_H).x-wx)<1;
+    if(!fits(ax,ay)){
+      const rightX=ax+PLOT_W+40;
+      const rightY=ay;
+      if(fits(rightX,rightY)){ax=rightX;ay=rightY;}
     }
   }
   pushUndo();
@@ -5640,23 +5646,11 @@ function syncYRangeBars(){
     const ph=parseFloat(plot.dataset.h||PLOT_H);
     const topLeft=worldToScreen(px,py);
     const h=ph*scale;
-    // 位置一律用屏幕坐标，并保证整条留在可视区内：
-    // 放大后图像右边缘可能已经在屏幕外，单纯"收进图像内侧"仍会算出视口外的 x
-    //（实测捏合放大后 left=1296，而视口只有 1280 → 滚动条整个看不见）。
-    const barW=10, margin=6;
-    const wrapRect=canvasWrap.getBoundingClientRect();
-    const wrapW=wrapRect.width;
-    let left=topLeft.x+pw*scale+margin;     // 默认贴图像右侧外沿
-    if(left+barW>wrapW-margin)left=topLeft.x+pw*scale-barW-margin;  // 贴边出界就收进内侧
-    if(left+barW>wrapW-margin)left=wrapW-margin-barW;               // 仍出界：贴右边线
-    if(left<margin)left=margin;                                     // 也不许出左边
-    // 纵向同理：条顶对齐图像顶部，但整条不能掉出画布底部
-    let top=topLeft.y;
-    const wrapH=wrapRect.height;
-    if(top<0)top=0;
-    if(top+Math.max(40,h)>wrapH)top=Math.max(0,wrapH-Math.max(40,h));
-    bar.style.left=left+'px';
-    bar.style.top=top+'px';
+    // 世界锚定：像参数滑块一样跟着图像走，不做视口钳制。
+    // 之前把条"钳进可视区"的做法在平移画布时会把它钉在屏幕边缘不动，
+    // 用户看到的就是"划屏幕滑条卡在边缘"。图像右边缘出屏时，滑条跟着出屏才对。
+    bar.style.left=(topLeft.x+pw*scale+6)+'px';
+    bar.style.top=topLeft.y+'px';
     bar.style.height=Math.max(40,h)+'px';
     // 滑块位置反映已平移量；以 ±2 屏为量程
     const yr=plotYRangeOf(plot);
@@ -5666,7 +5660,7 @@ function syncYRangeBars(){
     if(!yr){thumb.style.top='50%';thumb.style.transform='translateY(-50%)';return;}
     const span=yr.hi-yr.lo;
     const off=parseFloat(plot.dataset.yoff)||0;
-    const frac=Math.max(-1,Math.min(1,off/(span*2)));
+    const frac=Math.max(-1,Math.min(1,off/(span*3)));
     const usable=Math.max(0,h-th);
     const topPx=(1-frac)/2*usable;   // 上移(正值) → 滑块靠上
     thumb.style.top=topPx+'px';
