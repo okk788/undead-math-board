@@ -566,7 +566,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
   resize:vertical;min-height:56px;font-family:inherit;font-size:14px;color:var(--text)}
 .recog-card .rc-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
 .recog-card .rc-row label{font-size:12px;color:var(--text-2);display:flex;gap:6px;align-items:center;cursor:pointer}
-.recog-card .rc-actions{display:flex;gap:8px}
+.recog-card .rc-actions{display:flex;gap:8px;flex-wrap:wrap}
+.recog-card .rc-actions button{flex:0 0 auto}
+.recog-card .rc-actions button.primary{flex:1 1 120px}
 .recog-card button{padding:9px 16px;border-radius:9px;border:1px solid var(--line);
   background:#fff;color:var(--text-2);font-size:13px;font-family:inherit;cursor:pointer}
 .recog-card button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600;flex:1}
@@ -1028,6 +1030,12 @@ const eraserSizeInput=document.getElementById('eraserSize'),eraserSizeVal=docume
 
 // ============ 状态 ============
 let mode='pen';                 // pen | highlighter | eraser | lasso
+// 「仅手写笔书写」开关：开启后手指（touch）不再落墨，单指拖动=平移画板，
+// 只有手写笔（pen）能写字。为联想二代等蓝牙手写笔准备，配 localStorage 持久化。
+const PEN_ONLY_KEY='hm_pen_only_v1';
+let penOnlyMode=false;
+try{penOnlyMode=localStorage.getItem(PEN_ONLY_KEY)==='1';}catch(_){}
+let touchPan=null;              // 仅笔模式下手指平移状态 {sx,sy,ox,oy}
 let brushType='ballpoint';      // ballpoint | fountain | marker
 let hlType='thin';              // thin | thick
 let eraseType='stroke';         // stroke | precise
@@ -1849,6 +1857,7 @@ function abortStroke(){
 function onDown(e){
   if(e.touches&&e.touches.length>=2){
     abortStroke();   // 先丢掉第一根手指画的半截笔画
+    touchPan=null;   // 仅笔模式的手指平移也要让位给捏合
     pinching=true;
     const t0=e.touches[0],t1=e.touches[1];
     pinchStartDist=Math.hypot(t0.clientX-t1.clientX,t0.clientY-t1.clientY);
@@ -1860,6 +1869,20 @@ function onDown(e){
   if(pinching)return;
   // 一笔还没结束又来新的一笔（多指针并发）：忽略后者，保住前一笔的状态
   if(drawing)return;
+  // ★ 蓝色选中框：落点不在框里就关掉（用户要求「点别的地方就关掉」）。
+  //   放在分支最前面统一处理，笔写字、平移、重新框选都会顺带清掉旧框；
+  //   落在框内则保留，后面照常能按住拖动那批笔迹。
+  if(selRectWorld){
+    const rb=canvas.getBoundingClientRect();
+    const bx=(e.clientX-rb.left-offsetX)/scale, by=(e.clientY-rb.top-offsetY)/scale;
+    const inSel=(bx>=selRectWorld.x&&bx<=selRectWorld.x+selRectWorld.w
+              && by>=selRectWorld.y&&by<=selRectWorld.y+selRectWorld.h);
+    if(!inSel){
+      selectedStrokes=[];
+      selRectWorld=null;
+      updateSelBox();
+    }
+  }
   // 单指触摸 = 画画（和笔一样）。平移画板改用双指拖动。
   // 只有点中对象（进入拖动状态）时才拖对象，见 attachObjBehavior。
   if(mode==='lasso'){
@@ -1910,6 +1933,13 @@ function onDown(e){
     }
     selDrag={x0:e.clientX-r.left,y0:e.clientY-r.top,x1:e.clientX-r.left,y1:e.clientY-r.top,id:e.pointerId};
     updateSelBox();
+    return;
+  }
+  // ★ 仅笔模式：手指（touch）不落墨，改成像套索那样单指拖动平移画板。
+  //   只拦 touch —— 鼠标（电脑端单文件版）和笔照常。lasso/select 分支在上面已返回，
+  //   选择/框选工具不受影响。
+  if(penOnlyMode&&e.pointerType==='touch'){
+    touchPan={sx:e.clientX,sy:e.clientY,ox:offsetX,oy:offsetY};
     return;
   }
   const r=canvas.getBoundingClientRect();
@@ -1972,6 +2002,12 @@ function onMove(e){
     redrawAll();return;
   }
   if(pinching)return;   // 捏合中不响应绘画
+  // ★ 仅笔模式：手指平移画板（onDown 里已记好起点）
+  if(touchPan){
+    offsetX=touchPan.ox+(e.clientX-touchPan.sx);
+    offsetY=touchPan.oy+(e.clientY-touchPan.sy);
+    redrawAll();return;
+  }
   // 套索：单指拖动平移视图（原有的行为；拆框选功能时误删过，这里补回）
   if(mode==='lasso'&&panStartX!==undefined){
     offsetX=panOX+(e.clientX-panStartX);offsetY=panOY+(e.clientY-panStartY);
@@ -2058,6 +2094,7 @@ function onUp(){
     strokePushedUndo=false;redoBeforeStroke=null;
   }
   panStartX=undefined;
+  touchPan=null;
   if((mode==='select'||mode==='lasso')&&selStrokeDrag){
     selStrokeDrag=null;
     markCanvasDirty();
@@ -2214,16 +2251,47 @@ function hitStrokeAt(clientX,clientY){
 // 双击选中一笔：给它套上选区框，之后按住即可拖动
 function selectStrokeGroup(st){
   if(!st||!st.pts||!st.pts.length)return;
-  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  for(const q of st.pts){
-    if(q.x<minX)minX=q.x; if(q.x>maxX)maxX=q.x;
-    if(q.y<minY)minY=q.y; if(q.y>maxY)maxY=q.y;
+  // 手写一个式子是好几笔（字母、上标、分数线…），只取命中那一笔会漏。
+  // 做法：以命中笔的包围盒为中心，反复把「挨着选区」的笔迹吸进来，
+  // 吸进来的笔会扩大选区，直到没有新笔可吸，得到一整簇。
+  // tol 按屏幕像素换算成世界单位，缩放视图时吸附范围保持一致。
+  const boxOf=s=>{
+    let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
+    for(const q of s.pts){
+      if(q.x<a)a=q.x; if(q.x>c)c=q.x;
+      if(q.y<b)b=q.y; if(q.y>d)d=q.y;
+    }
+    return {x:a,y:b,w:c-a,h:d-b};
+  };
+  const tol=40/scale;
+  const group=new Set([st]);
+  let box=boxOf(st);
+  for(let round=0;round<24;round++){
+    let grew=false;
+    for(const s of strokes){
+      if(s.mode==='eraser'||group.has(s))continue;
+      const bb=boxOf(s);
+      if(bb.x<box.x+box.w+tol&&bb.x+bb.w>box.x-tol&&
+         bb.y<box.y+box.h+tol&&bb.y+bb.h>box.y-tol){
+        group.add(s);grew=true;
+      }
+    }
+    if(!grew)break;
+    let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+    for(const s of group){
+      const bb=boxOf(s);
+      if(bb.x<minX)minX=bb.x;
+      if(bb.y<minY)minY=bb.y;
+      if(bb.x+bb.w>maxX)maxX=bb.x+bb.w;
+      if(bb.y+bb.h>maxY)maxY=bb.y+bb.h;
+    }
+    box={x:minX,y:minY,w:maxX-minX,h:maxY-minY};
   }
   const pad=12;
-  selectedStrokes=[st];
-  selRectWorld={x:minX-pad,y:minY-pad,w:maxX-minX+pad*2,h:maxY-minY+pad*2};
+  selectedStrokes=[...group];
+  selRectWorld={x:box.x-pad,y:box.y-pad,w:box.w+pad*2,h:box.h+pad*2};
   updateSelBox();
-  toast('已选中一笔，按住拖动即可移动');
+  toast('已选中 '+group.size+' 笔，按住拖动即可移动');
 }
 
 // 识别结果确认卡片。
@@ -2238,22 +2306,37 @@ function showRecogCard(parts,anchorWorld){
   const card=document.createElement('div');
   card.className='recog-card';
   const hasMath=parts.some(p=>p.type==='math');
+  // 和画布上公式对象的按钮口径一致：式子里有积分号 → 这个按钮就是「求积分」，
+  // 否则才是「求导」。以前卡片写死求导，识别出 ∫ 也只会去求导（用户报的）。
+  const isIntTex=s=>/\\int|∫/.test(String(s||''));
 
   card.innerHTML=''
     +'<h4>识别结果</h4>'
-    +'<div class="rc-sub">逐段可以修改，确认后一起插入</div>'
+    +'<div class="rc-sub">逐段可以修改。点「求导」「画图」直接出结果，不用先插入。</div>'
     +'<div class="rc-parts" id="rcParts"></div>'
     +'<div class="rc-err" id="rcErr"></div>'
     +'<div class="rc-actions">'
+    +'  <button id="rcDeriv">求导</button>'
+    +'  <button id="rcPlot">画图</button>'
+    +'  <button id="rcInsert" class="primary">插入公式</button>'
     +'  <button id="rcCancel">取消</button>'
-    +'  <button id="rcInsert" class="primary">插入</button>'
     +'</div>';
   document.body.appendChild(card);
 
   const wrap=card.querySelector('#rcParts');
+  // 主按钮随识别内容变：含积分号 → 「求积分」（算定积分值/求原函数），
+  // 否则 → 「求导」。editors 建好后由 syncCalcBtn 统一刷新。
+  const calcBtn=card.querySelector('#rcDeriv');
+  let editors=[];
+  function syncCalcBtn(){
+    const live=(editors||[]).filter(e=>!e.deleted&&e.type==='math');
+    const int=live.some(e=>{try{return isIntTex(e.read());}catch(_){return isIntTex(e.value);}});
+    calcBtn.textContent=int?'求积分':'求导';
+    calcBtn.dataset.int=int?'1':'0';
+  }
   // 每段：一个类型切换 + 一个可编辑框。切换时把内容原文带过去，
   // 不丢用户已经改过的字。
-  const editors=parts.map(p=>{
+  editors=parts.map(p=>{
     const row=document.createElement('div');
     row.className='rc-part';
     const bar=document.createElement('div');
@@ -2306,14 +2389,20 @@ function showRecogCard(parts,anchorWorld){
         // 纯文字硬转公式没必要做替换，交给用户自己改
       }
       render();
+      syncCalcBtn();
     };
     del.onclick=()=>{
       st.deleted=true;
       row.remove();
+      syncCalcBtn();
     };
     st.read=read;
+    // 用户在卡片里改过内容后也要重新判断积分/求导
+    if(st.el)st.el.addEventListener('input',syncCalcBtn);
     return st;
   });
+  // editors 整体赋值完成后才能判断，map 内每次调用时 editors 还是空数组
+  syncCalcBtn();
 
   // 定位：贴选区上方，出界就夹回来
   const r=canvas.getBoundingClientRect();
@@ -2338,23 +2427,27 @@ function showRecogCard(parts,anchorWorld){
     document.removeEventListener('pointerdown',onOutside,true);
     card.remove();
   };
-  card.querySelector('#rcInsert').onclick=async()=>{
+  // 把卡片内容落到画布上，返回落下来的对象，供「求导」「画图」直接用。
+  // quiet=true 时不弹「已插入」提示 —— 求导/画图自己会报结果。
+  // 以前识别卡片只有「插入」，想求导得先插入、再双击那个公式框、再点按钮，
+  // 三步；现在卡片上一步到位。
+  function commitRecog(quiet){
     const errEl=card.querySelector('#rcErr');
     errEl.textContent='';
     try{
       const items=editors.filter(e=>!e.deleted).map(e=>({type:e.type,value:(e.read()||'').trim()}))
                           .filter(e=>e.value);
-      if(!items.length){errEl.textContent='没有可插入的内容';return;}
+      if(!items.length){errEl.textContent='没有可插入的内容';return null;}
       pushUndo();
       // 从上到下依次摆放。MathLive 是异步排版的：刚创建时量到的高度偏小
       // （含 \int、\frac 的段落尤其明显），后一段就会压在前一段上。
       // 所以先按当前高度排一遍，再等它排完重排几次。
-      const made=items.map(it=>{
-        const el=it.type==='math'
+      const made=items.map(it=>({
+        type:it.type,
+        el:it.type==='math'
           ?createMathObj(anchorWorld.x,anchorWorld.y,it.value)
-          :createTextObj(anchorWorld.x,anchorWorld.y,it.value);
-        return {el};
-      });
+          :createTextObj(anchorWorld.x,anchorWorld.y,it.value),
+      }));
       const relayout=()=>{
         let y=anchorWorld.y;
         for(const m of made){
@@ -2382,19 +2475,53 @@ function showRecogCard(parts,anchorWorld){
         }
       }
       selectObj(null);
-      document.removeEventListener('pointerdown',onOutside,true);
-      card.remove();
       markCanvasDirty();
-      const nMath=items.filter(i=>i.type==='math').length;
-      const nText=items.filter(i=>i.type==='text').length;
-      toast('已插入'+(nText?nText+'段文字':'')+(nMath&&nText?'、':'')+(nMath?nMath+'段公式':''));
       // 插完清掉选区，避免框一直留着
       selRectWorld=null;
       const box=document.getElementById('selBox');
       if(box)box.classList.remove('show');
+      const nMath=items.filter(i=>i.type==='math').length;
+      const nText=items.filter(i=>i.type==='text').length;
+      if(!quiet)toast('已插入'+(nText?nText+'段文字':'')+(nMath&&nText?'、':'')+(nMath?nMath+'段公式':''));
+      return {
+        // 求导/画图优先用公式段；整段被识别成文字时（f(x)=x^2 这类）文字对象也能算
+        mathEls:made.filter(m=>m.type==='math'&&m.el).map(m=>m.el),
+        textEls:made.filter(m=>m.type==='text'&&m.el).map(m=>m.el),
+      };
     }catch(e){
       errEl.textContent='插入失败：'+e.message;
+      return null;
     }
+  }
+
+  const dismiss=()=>{
+    document.removeEventListener('pointerdown',onOutside,true);
+    if(card.isConnected)card.remove();
+  };
+
+  card.querySelector('#rcInsert').onclick=()=>{
+    if(!commitRecog(false))return;
+    dismiss();
+  };
+  // 主按钮：先插入公式，再按内容决定求导还是求积分，不用再双击一次
+  calcBtn.onclick=()=>{
+    const wantInt=calcBtn.dataset.int==='1';
+    const r=commitRecog(true);
+    if(!r)return;
+    dismiss();
+    const host=r.mathEls[0]||r.textEls[0];
+    if(!host){toast('识别结果里没找到可计算的式子');return;}
+    if(wantInt)evalIntegralFromEl(host);
+    else deriveFromEl(host);
+  };
+  // 画图：插入公式并立刻画出它的函数图像
+  card.querySelector('#rcPlot').onclick=()=>{
+    const r=commitRecog(true);
+    if(!r)return;
+    dismiss();
+    const host=r.mathEls[0]||r.textEls[0];
+    if(!host){toast('识别结果里没找到函数式子');return;}
+    plotFromMathObj(host);
   };
 }
 
@@ -2621,9 +2748,11 @@ function splitMixedContent(src){
   return parts;
 }
 
-async function runRecognition(){
+// preferStrokes：双击笔迹那条路径直接指定要识别的笔迹数组，
+// 不再按选区框二次筛选 —— 框会把压在旁边的一笔也带进来。
+async function runRecognition(preferStrokes){
   if(!selRectWorld){toast('先用套索框选要识别的笔迹');return;}
-  const list=pickStrokesInRect(selRectWorld);
+  const list=(preferStrokes&&preferStrokes.length)?preferStrokes.slice():pickStrokesInRect(selRectWorld);
   if(!list.length){toast('框内没有笔迹');return;}
 
   const cfg=recogCfgGet();
@@ -3288,11 +3417,27 @@ function tryEnterImgDrag(clientX,clientY){
   toast('拖动可移动图片，四角可缩放，点空白处退出');
   return true;
 }
+// 双击笔迹 → 选中这一簇并直接弹识别卡片（文字/公式可切换）。
+// 触发场景：
+//   1) 套索/框选模式 —— 本来就该有；
+//   2) 开了「仅手写笔书写」时的任意工具 —— 手指在这模式下写不出字，
+//      双击就当选中手势用，省得为了识别一次还得切回套索工具。
+// 只认手指/鼠标，不认笔（pointerType==='pen'）：笔是拿来书写的，
+// 写完顺手点两下不该误触发识别（用户要求）。
+// 命中笔迹返回 true（调用方要 preventDefault），没命中返回 false 让别的双击逻辑接手。
+function tryRecogDblclick(clientX,clientY,pointerType){
+  if(pointerType==='pen')return false;
+  if(mode!=='lasso'&&mode!=='select'&&!penOnlyMode)return false;
+  const hit=hitStrokeAt(clientX,clientY);
+  if(!hit)return false;
+  selectStrokeGroup(hit);
+  runRecognition(selectedStrokes.slice());
+  return true;
+}
 canvas.addEventListener('dblclick',e=>{
-  if(mode==='lasso'){
-    const hit=hitStrokeAt(e.clientX,e.clientY);
-    if(hit){e.preventDefault();selectStrokeGroup(hit);return;}
-  }
+  // dblclick 是 MouseEvent，不带 pointerType；用最近一次 pointerdown 记录的来源判断，
+  // 笔写的这两下不触发识别。
+  if(tryRecogDblclick(e.clientX,e.clientY,lastPointerType)){e.preventDefault();return;}
   if(tryEnterImgDrag(e.clientX,e.clientY))e.preventDefault();
 });
 
@@ -3300,7 +3445,9 @@ canvas.addEventListener('dblclick',e=>{
 // 用「抬起时判定」而不是「按下时判定」，并且只认手指——
 // 否则笔每写一笔都会被记成一次点击，写完字随手一点就误触发。
 let tapDown=null, lastTap=null;
+let lastPointerType='';       // 最近一次落到画布的指针来源：pen/touch/mouse（dblclick 不带这个信息，借它区分笔与手指）
 canvas.addEventListener('pointerdown',e=>{
+  lastPointerType=e.pointerType;
   if(e.pointerType!=='touch'){tapDown=null;return;}
   tapDown={x:e.clientX,y:e.clientY,t:performance.now()};
 },true);
@@ -3314,10 +3461,7 @@ canvas.addEventListener('pointerup',e=>{
   const now=performance.now();
   if(lastTap&&now-lastTap.t<420&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<40){
     lastTap=null;
-    if(mode==='lasso'){
-      const hit=hitStrokeAt(e.clientX,e.clientY);
-      if(hit){selectStrokeGroup(hit);return;}
-    }
+    if(tryRecogDblclick(e.clientX,e.clientY))return;
     tryEnterImgDrag(e.clientX,e.clientY);
   }else{
     lastTap={x:e.clientX,y:e.clientY,t:now};
@@ -3925,18 +4069,53 @@ document.getElementById('moreBtn').onclick=e=>{
     +'background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;'
     +'box-shadow:0 8px 32px rgba(0,0,0,.16);font-size:13px;color:var(--text);line-height:1.8';
   pop.innerHTML='<div style="font-size:15px;font-weight:600;margin-bottom:6px">亡灵数学画板</div>'
-    +'<div style="font-size:11.5px;color:var(--text-3);margin-bottom:10px">v1.0</div>'
+    +'<div style="font-size:11.5px;color:var(--text-3);margin-bottom:10px">v4.0</div>'
     +'<div style="font-size:12px;color:var(--text-2);margin-bottom:12px">'
     +'单指 / 笔：书写<br>'
     +'双指：平移 · 缩放<br>'
     +'双击对象：编辑 · 拖动<br>'
     +'选中图片后四角可缩放<br>'
-    +'套索框选笔迹 → 点「识别」转成公式/文字'
+    +'套索下双击笔迹 → 直接弹识别卡片'
+    +'<br>框选笔迹 → 点「识别」转成公式/文字'
     +'</div>'
+    // 仅手写笔书写开关：适配联想二代手写笔，防手指误画
+    +'<label id="penOnlyRow" style="display:flex;align-items:center;gap:10px;'
+    +'padding:10px 12px;margin-bottom:10px;border:1px solid var(--line);border-radius:10px;'
+    +'cursor:pointer;background:var(--panel-alt)">'
+    +'<input type="checkbox" id="penOnlyChk" style="position:absolute;opacity:0;pointer-events:none">'
+    +'<span id="penOnlySwitch" style="flex-shrink:0;width:44px;height:24px;border-radius:12px;'
+    +'background:#c9ced6;position:relative;transition:background .18s">'
+    +'<span class="pen-knob" style="position:absolute;top:3px;left:3px;width:18px;height:18px;'
+    +'border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .18s"></span>'
+    +'</span>'
+    +'<span style="flex:1;min-width:0"><span style="display:block;font-size:13px;'
+    +'color:var(--text);font-weight:500">仅手写笔书写</span>'
+    +'<span style="display:block;font-size:11px;color:var(--text-3);line-height:1.5">'
+    +'开启后手指不能写字，单指拖动变成平移画板（适配联想二代手写笔）</span></span>'
+    +'</label>'
     +'<button id="aboutRecogCfg" style="width:100%;padding:9px;border-radius:8px;'
     +'border:1px solid var(--line);background:#fff;color:var(--text-2);'
     +'font-size:13px;font-family:inherit;cursor:pointer">手写识别设置</button>';
   document.body.appendChild(pop);
+  // 仅笔模式开关：切换即写入 localStorage，重启 App 仍生效
+  const penChk=pop.querySelector('#penOnlyChk');
+  if(penChk){
+    const sw=pop.querySelector('#penOnlySwitch');
+    const knob=pop.querySelector('#penOnlySwitch .pen-knob');
+    const paint=()=>{
+      sw.style.background=penChk.checked?'var(--accent)':'#c9ced6';
+      knob.style.transform=penChk.checked?'translateX(20px)':'translateX(0)';
+    };
+    penChk.checked=penOnlyMode;
+    paint();
+    penChk.onchange=()=>{
+      penOnlyMode=penChk.checked;
+      paint();
+      try{localStorage.setItem(PEN_ONLY_KEY,penOnlyMode?'1':'0');}catch(_){}
+      if(penOnlyMode){touchPan=null;}
+      toast(penOnlyMode?'已开启：只有手写笔能写字':'已关闭：手指也能写字');
+    };
+  }
   // 识别设置：填百度智能云的 API Key / Secret Key
   const cfgBtn=pop.querySelector('#aboutRecogCfg');
   if(cfgBtn)cfgBtn.onclick=()=>{pop.remove();openRecogSettings();};
